@@ -6,6 +6,7 @@ require (
 	github.com/fogleman/gg v1.3.0
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/mattn/go-sqlite3 v1.14.53
 	github.com/mdp/qrterminal/v3 v3.2.1
 	github.com/polymorfa/hypermeow v0.0.0-20261125063645-23c739686dfb
 	github.com/purpshell/meowcaller v0.0.0-20260906234207-c48c3e2a243c
