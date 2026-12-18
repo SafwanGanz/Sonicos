@@ -32,9 +32,9 @@ type App struct {
 	registry *command.Registry
 	db       *sql.DB
 	store    *sqlstore.Container
-	queue     *queue.Queue
-	modStore  *moderation.SQLStore
-	bot       *whatsapp.Bot
+	queue    *queue.Queue
+	modStore *moderation.SQLStore
+	bot      *whatsapp.Bot
 	server   *http.Server
 }
 
@@ -124,6 +124,7 @@ func Bootstrap(ctx context.Context) (*App, error) {
 	ai.LoadFromStore(ctx, modStore)
 	privacy.LoadFromStore(ctx, modStore)
 	streaming.SetClient(bot.CallClient())
+	streaming.SetCallUnmuter(bot.UnmuteCall)
 
 	app := &App{
 		cfg:      cfg,

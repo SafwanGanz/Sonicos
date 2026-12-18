@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	waBinary "github.com/polymorfa/hypermeow/binary"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waWa6"
 	"github.com/polymorfa/hypermeow/store"
@@ -12,6 +13,29 @@ import (
 	"github.com/polymorfa/hypermeow/util/keys"
 	"google.golang.org/protobuf/proto"
 )
+
+func TestBuildCallUnmuteNode(t *testing.T) {
+	creator := types.NewJID("15550000001", types.HiddenUserServer)
+	node, err := buildCallUnmuteNode("call-id", creator, "request-id")
+	if err != nil {
+		t.Fatalf("build unmute node: %v", err)
+	}
+	if node.Tag != "call" || node.Attrs["to"] != types.NewJID("call-id", "call") || node.Attrs["id"] != "request-id" {
+		t.Fatalf("unexpected call wrapper: %+v", node)
+	}
+
+	children, ok := node.Content.([]waBinary.Node)
+	if !ok || len(children) != 1 {
+		t.Fatalf("expected one mute action, got %#v", node.Content)
+	}
+	action := children[0]
+	if action.Tag != "mute_v2" ||
+		action.Attrs["call-id"] != "call-id" ||
+		action.Attrs["call-creator"] != creator ||
+		action.Attrs["mute-state"] != "0" {
+		t.Fatalf("unexpected unmute action: %+v", action)
+	}
+}
 
 func TestShouldIgnoreIncomingMessageSkewAndOfflineExpiry(t *testing.T) {
 	base := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)

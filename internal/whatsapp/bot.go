@@ -19,6 +19,7 @@ import (
 	"github.com/SafwanGanz/Sonicos/internal/queue"
 	"github.com/SafwanGanz/Sonicos/internal/workers"
 	"github.com/polymorfa/hypermeow"
+	waBinary "github.com/polymorfa/hypermeow/binary"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waWa6"
 	"github.com/polymorfa/hypermeow/store"
@@ -27,6 +28,7 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 	waLog "github.com/polymorfa/hypermeow/util/log"
 	"github.com/purpshell/meowcaller"
+	"github.com/purpshell/meowcaller/signaling"
 	"github.com/rs/zerolog"
 )
 
@@ -109,6 +111,31 @@ func (b *Bot) shouldSendCallReply(callerKey string) bool {
 
 // CallClient returns the meowcaller engine used for group audio streaming.
 func (b *Bot) CallClient() *meowcaller.Client { return b.callClient }
+
+// UnmuteCall tells WhatsApp that this client is unmuted in an active group call.
+func (b *Bot) UnmuteCall(ctx context.Context, callID string, creator types.JID) error {
+	if b == nil || b.client == nil {
+		return fmt.Errorf("WhatsApp client unavailable")
+	}
+	internals := b.client.DangerousInternals()
+	node, err := buildCallUnmuteNode(callID, creator, internals.GenerateRequestID())
+	if err != nil {
+		return err
+	}
+	if err := internals.SendNode(ctx, node); err != nil {
+		return fmt.Errorf("send group-call unmute signal: %w", err)
+	}
+	return nil
+}
+
+func buildCallUnmuteNode(callID string, creator types.JID, requestID string) (waBinary.Node, error) {
+	if callID == "" || creator.IsEmpty() || requestID == "" {
+		return waBinary.Node{}, fmt.Errorf("call ID, creator, and request ID are required to unmute")
+	}
+	node := signaling.BuildMuteV2(callID, types.NewJID(callID, "call"), creator, "0")
+	node.Attrs["id"] = requestID
+	return node, nil
+}
 
 // WelcomeService returns the welcome/profile lookup service if initialized.
 func (b *Bot) WelcomeService() *welcome.Service {

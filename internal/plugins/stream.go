@@ -45,7 +45,7 @@ func endCall(ctx context.Context, msg command.Message, args []string, reply comm
 }
 
 func streamAudio(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
-	slog.Info("stream command received", "chat", msg.Chat, "sender", msg.Sender, "has_media", msg.MediaSource != nil, "args", args)
+	slog.Info("stream command received", "chat", msg.Chat, "sender", msg.Sender, "has_media", streamMediaSource(msg) != nil, "args", args)
 	if _, ok, err := requireGroupAdmin(ctx, msg, reply, true); err != nil || !ok {
 		return err
 	}
@@ -139,10 +139,11 @@ func streamAudio(ctx context.Context, msg command.Message, args []string, reply 
 // mediaToWAV downloads the replied-to audio and converts it to WAV, replying with
 // a user-facing error and returning a non-nil error on failure.
 func mediaToWAV(ctx context.Context, msg command.Message, reply command.ReplyFunc) (string, error) {
-	if msg.MediaSource == nil {
+	src := streamMediaSource(msg)
+	if src == nil {
 		return "", reply(ctx, command.Reply{Text: fmt.Sprintf("Reply to a song/audio, or send %sstream <text> to speak, or %sstream <number> to call.", botPrefix(), botPrefix())})
 	}
-	attachment, err := msg.MediaSource.Download(ctx)
+	attachment, err := src.Download(ctx)
 	if err != nil {
 		slog.Error("stream download failed", "chat", msg.Chat, "error", err)
 		return "", reply(ctx, command.Reply{Text: "Couldn't download that audio."})
@@ -153,6 +154,13 @@ func mediaToWAV(ctx context.Context, msg command.Message, reply command.ReplyFun
 		return "", reply(ctx, command.Reply{Text: "Couldn't prepare that audio for streaming."})
 	}
 	return wavPath, nil
+}
+
+func streamMediaSource(msg command.Message) command.MediaSource {
+	if msg.QuotedMedia != nil {
+		return msg.QuotedMedia
+	}
+	return msg.MediaSource
 }
 
 func looksLikePhone(s string) bool {

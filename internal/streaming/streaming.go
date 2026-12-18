@@ -3,6 +3,7 @@ package streaming
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ const maxGroupCallTargets = 31
 var (
 	mu          sync.Mutex
 	client      *meowcaller.Client
+	callUnmuter func(context.Context, string, types.JID) error
 	active      *meowcaller.Call
 	activeGroup string
 	player      *meowcaller.Player
@@ -34,6 +36,14 @@ func SetClient(c *meowcaller.Client) {
 	if c != nil {
 		c.OnIncomingCall(handleIncoming)
 	}
+}
+
+// SetCallUnmuter installs the WhatsApp signaling callback used to unmute an
+// incoming group call before sending audio.
+func SetCallUnmuter(unmuter func(context.Context, string, types.JID) error) {
+	mu.Lock()
+	callUnmuter = unmuter
+	mu.Unlock()
 }
 
 // Client returns the configured engine, or nil if unset.
@@ -119,22 +129,42 @@ func ConvertToWAV(ctx context.Context, data []byte) (string, error) {
 	cmd := exec.CommandContext(ctx, bin,
 		"-hide_banner", "-loglevel", "error", "-y",
 		"-i", inPath,
-		"-ar", "16000", "-ac", "1", "-f", "wav",
+		"-map", "0:a:0", "-vn",
+		"-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", "-sample_fmt", "s16", "-f", "wav",
 		outPath,
 	)
 	if outBytes, err := cmd.CombinedOutput(); err != nil {
 		os.Remove(outPath)
 		return "", fmt.Errorf("ffmpeg convert: %w: %s", err, string(outBytes))
 	}
-	info, statErr := os.Stat(outPath)
-	size := int64(-1)
-	if statErr == nil {
-		size = info.Size()
+	info, err := os.Stat(outPath)
+	if err != nil {
+		os.Remove(outPath)
+		return "", fmt.Errorf("stat converted wav: %w", err)
 	}
+	size := info.Size()
 	slog.Info("converted audio to wav", "path", outPath, "bytes", size, "input_bytes", len(data))
 	if size <= 0 {
 		os.Remove(outPath)
 		return "", fmt.Errorf("ffmpeg produced empty wav")
+	}
+	probe, err := meowcaller.WAVFile(outPath)
+	if err != nil {
+		os.Remove(outPath)
+		return "", fmt.Errorf("ffmpeg produced invalid wav: %w", err)
+	}
+	_, err = probe.ReadFrame()
+	closeErr := probe.Close()
+	if err != nil {
+		os.Remove(outPath)
+		if err == io.EOF {
+			return "", fmt.Errorf("ffmpeg produced wav without audio samples")
+		}
+		return "", fmt.Errorf("read converted wav: %w", err)
+	}
+	if closeErr != nil {
+		os.Remove(outPath)
+		return "", fmt.Errorf("close converted wav: %w", closeErr)
 	}
 	return outPath, nil
 }
@@ -153,9 +183,23 @@ func Stream(ctx context.Context, groupJID types.JID, targets []string, wavPath s
 		return fmt.Errorf("open audio: %w", err)
 	}
 
-	call := reuseOrPlace(ctx, c, groupJID, targets)
+	call, incoming, err := reuseOrPlace(ctx, c, groupJID, targets)
+	if err != nil {
+		return err
+	}
 	if call == nil {
 		return fmt.Errorf("could not start the group call")
+	}
+	if incoming {
+		mu.Lock()
+		unmute := callUnmuter
+		mu.Unlock()
+		if unmute == nil {
+			return fmt.Errorf("call unmute signaling is not configured")
+		}
+		if err := unmute(ctx, call.ID(), call.Peer()); err != nil {
+			return fmt.Errorf("unmute incoming group call: %w", err)
+		}
 	}
 	play(call, src)
 	slog.Info("streaming audio into group call", "group", groupJID.String(), "call_id", call.ID(), "state", call.State())
@@ -281,17 +325,39 @@ func play(call *meowcaller.Call, src meowcaller.AudioSource) {
 	mu.Unlock()
 }
 
-func reuseOrPlace(ctx context.Context, c *meowcaller.Client, groupJID types.JID, targets []string) *meowcaller.Call {
+func reuseOrPlace(ctx context.Context, c *meowcaller.Client, groupJID types.JID, targets []string) (*meowcaller.Call, bool, error) {
 	key := groupJID.String()
 
 	mu.Lock()
 	if active != nil {
-		call := active
+		if activeCallMatchesGroup(activeGroup, key) {
+			call := active
+			incoming := activeGroup == ""
+			mu.Unlock()
+			slog.Info("reusing active group call", "group", key, "call_id", call.ID())
+			return call, incoming, nil
+		}
+		oldCall, oldPlayer, oldGroup := active, player, activeGroup
+		active = nil
+		activeGroup = ""
+		player = nil
 		mu.Unlock()
-		slog.Info("reusing active group call", "group", key, "call_id", call.ID())
-		return call
+
+		if oldPlayer != nil {
+			oldPlayer.Stop()
+		}
+		if err := oldCall.Hangup(); err != nil {
+			mu.Lock()
+			if active == nil {
+				active, activeGroup = oldCall, oldGroup
+			}
+			mu.Unlock()
+			return nil, false, fmt.Errorf("end call in another group: %w", err)
+		}
+		slog.Info("ended active call for another group", "group", oldGroup, "call_id", oldCall.ID())
+	} else {
+		mu.Unlock()
 	}
-	mu.Unlock()
 
 	if len(targets) > maxGroupCallTargets {
 		targets = targets[:maxGroupCallTargets]
@@ -300,7 +366,7 @@ func reuseOrPlace(ctx context.Context, c *meowcaller.Client, groupJID types.JID,
 	call, err := c.GroupCallWithOptions(ctx, targets, meowcaller.GroupCallOptions{GroupJID: key})
 	if err != nil {
 		slog.Error("place group call failed", "group", key, "error", err)
-		return nil
+		return nil, false, err
 	}
 
 	call.OnEnd(func(reason string) {
@@ -319,5 +385,9 @@ func reuseOrPlace(ctx context.Context, c *meowcaller.Client, groupJID types.JID,
 	activeGroup = key
 	mu.Unlock()
 	slog.Info("group call placed", "group", key, "call_id", call.ID())
-	return call
+	return call, false, nil
+}
+
+func activeCallMatchesGroup(activeGroup, requestedGroup string) bool {
+	return activeGroup == "" || activeGroup == requestedGroup
 }
