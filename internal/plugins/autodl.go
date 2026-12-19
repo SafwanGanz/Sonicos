@@ -18,11 +18,12 @@ var autoDLURLRe = regexp.MustCompile(`https?://[^\s<>()]+`)
 
 func init() {
 	command.Register(command.Command{
-		Name:        "autodl",
-		Aliases:     []string{"autolinkdl", "autodownload"},
-		Category:    "Media",
-		Description: "Toggle automatic media link downloads in this chat (default off): !autodl [on|off|status]",
-		Handler:     autoDLCmd,
+		Name:         "autodl",
+		ReplySection: "DOWNLOADER",
+		Aliases:      []string{"autolinkdl", "autodownload"},
+		Category:     "Media",
+		Description:  "Toggle automatic media link downloads in this chat (default off): !autodl [on|off|status]",
+		Handler:      autoDLCmd,
 	})
 	command.Watch(watchAutoDL)
 	command.WatchDM(watchAutoDL)
@@ -45,14 +46,24 @@ func autoDLCmd(ctx context.Context, msg command.Message, args []string, reply co
 	if len(args) == 0 || strings.EqualFold(args[0], "status") {
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"📥 *Auto-Downloader:* *%s*\nSupports Reels, TikTok, X, Shorts, Threads & Reddit links pasted in chat.\nToggle: `%sautodl on` | `%sautodl off`",
-				boolLabel(shields.AutoDL, "ON", "OFF"), p, p,
+				"*Auto-Downloader:* %s\n*Links:* Reels, TikTok, X, Shorts, Threads & Reddit\n\n%s",
+				boolLabel(shields.AutoDL, "ON", "OFF"),
+				commandSection("Usage",
+					guideRow(p, "autodl on", "Enable automatic media downloads"),
+					guideRow(p, "autodl off", "Disable automatic media downloads"),
+				),
 			),
 		})
 	}
 	enable, ok := parseOnOff(args[0])
 	if !ok {
-		return reply(ctx, command.Reply{Text: fmt.Sprintf("Usage: `%sautodl <on|off|status>`", p)})
+		return reply(ctx, command.Reply{
+			Text: commandSection("Usage",
+				guideRow(p, "autodl on", "Enable automatic media downloads"),
+				guideRow(p, "autodl off", "Disable automatic media downloads"),
+				guideRow(p, "autodl status", "Show current status"),
+			),
+		})
 	}
 	val := "0"
 	if enable {
@@ -151,6 +162,7 @@ func isSupportedAutoDLHost(rawURL string) bool {
 }
 
 func executeAutoDL(ctx context.Context, safeURL string, reply command.ReplyFunc) error {
+	reply = command.Command{ReplySection: "DOWNLOADER"}.StyleReply(reply)
 	if isProfileFeedURL(safeURL) {
 		return nil
 	}
@@ -172,5 +184,5 @@ func executeAutoDL(ctx context.Context, safeURL string, reply command.ReplyFunc)
 	}
 	defer mf.Close()
 	title := hostFallbackTitle(safeURL)
-	return sendMediaReply(ctx, mf, opt.Kind, title, fmt.Sprintf("%s\n📥 AutoDL · via Sonicos", title), reply)
+	return sendMediaReply(ctx, mf, opt.Kind, title, fmt.Sprintf("%s\n%s · via Sonicos", title, opt.Label), reply)
 }

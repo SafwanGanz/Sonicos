@@ -114,20 +114,20 @@ type ytdlpFormat struct {
 }
 
 type ytdlpMeta struct {
-	Title        string                   `json:"title"`
-	Channel      string                   `json:"channel"`
-	Uploader     string                   `json:"uploader"`
-	Thumbnail    string                   `json:"thumbnail"`
-	ExtractorKey string                   `json:"extractor_key"`
-	Ext          string                   `json:"ext"`
-	VCodec       string                   `json:"vcodec"`
-	ACodec       string                   `json:"acodec"`
-	Width        int                      `json:"width"`
-	Height       int                      `json:"height"`
-	Duration     float64                  `json:"duration"`
-	IsLive       bool                     `json:"is_live"`
-	Heatmap      []tapedeck.HeatmapPoint  `json:"heatmap"`
-	Formats      []ytdlpFormat            `json:"formats"`
+	Title        string                  `json:"title"`
+	Channel      string                  `json:"channel"`
+	Uploader     string                  `json:"uploader"`
+	Thumbnail    string                  `json:"thumbnail"`
+	ExtractorKey string                  `json:"extractor_key"`
+	Ext          string                  `json:"ext"`
+	VCodec       string                  `json:"vcodec"`
+	ACodec       string                  `json:"acodec"`
+	Width        int                     `json:"width"`
+	Height       int                     `json:"height"`
+	Duration     float64                 `json:"duration"`
+	IsLive       bool                    `json:"is_live"`
+	Heatmap      []tapedeck.HeatmapPoint `json:"heatmap"`
+	Formats      []ytdlpFormat           `json:"formats"`
 }
 
 type dlOption struct {
@@ -151,6 +151,7 @@ type ytdlpSearchResult struct {
 }
 
 type dlPollSession struct {
+	StatusID  string
 	Chat      string
 	Requester string
 	FromMe    bool
@@ -371,6 +372,7 @@ func probeMedia(ctx context.Context, mediaURL string) (*ytdlpMeta, error) {
 			args = append(args, cookieArgs()...)
 		}
 		args = append(args, proxyArgs(mediaURL)...)
+		args = append(args, networkArgs()...)
 		args = append(args, "--", mediaURL)
 
 		cmd := exec.CommandContext(probeCtx, ytdlpBin, args...)
@@ -761,6 +763,7 @@ func searchYouTube(ctx context.Context, query string, maxResults int) ([]ytdlpSe
 			args = append(args, cookieArgs()...)
 		}
 		args = append(args, proxyArgs("https://www.youtube.com")...)
+		args = append(args, networkArgs()...)
 		args = append(args, "--", searchQuery)
 
 		cmd := exec.CommandContext(searchCtx, ytdlpBin, args...)
@@ -954,6 +957,7 @@ func downloadOption(ctx context.Context, mediaURL string, opt dlOption) (*mediaF
 			args = append(args, cookieArgs()...)
 		}
 		args = append(args, proxyArgs(mediaURL)...)
+		args = append(args, networkArgs()...)
 		args = append(args, "--", mediaURL)
 
 		cmd := exec.CommandContext(ctx, ytdlpBin, args...)

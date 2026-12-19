@@ -104,7 +104,7 @@ func (g *cliGroupSvc) UpdateJoinRequests(_ context.Context, _ string, _ []string
 	return nil
 }
 func (g *cliGroupSvc) RevokeMessage(_ context.Context, _, _, _ string) error { return nil }
-func (g *cliGroupSvc) Leave(_ context.Context, _ string) error              { return nil }
+func (g *cliGroupSvc) Leave(_ context.Context, _ string) error               { return nil }
 
 type cliAccountSvc struct {
 	mu       sync.Mutex
@@ -245,17 +245,18 @@ func RunCLIChat(ctx context.Context, opts CLIChatOptions) error {
 		}
 		msgID := fmt.Sprintf("cli-%d", seq.Add(1))
 		msg := command.Message{
-			ID:              msgID,
-			Chat:            chatJID,
-			Sender:          cliUserJID,
-			SenderAlt:       cliUserJID,
-			SenderName:      "CLI Tester",
-			Text:            line,
-			Group:           opts.GroupMode,
-			Timestamp:       time.Now(),
-			GroupService:    grpSvc,
-			AccountService:  acctSvc,
-			ModerationStore: modStore,
+			SupportsMessageEdits: true,
+			ID:                   msgID,
+			Chat:                 chatJID,
+			Sender:               cliUserJID,
+			SenderAlt:            cliUserJID,
+			SenderName:           "CLI Tester",
+			Text:                 line,
+			Group:                opts.GroupMode,
+			Timestamp:            time.Now(),
+			GroupService:         grpSvc,
+			AccountService:       acctSvc,
+			ModerationStore:      modStore,
 		}
 
 		replyFn := func(_ context.Context, r command.Reply) error {
@@ -263,8 +264,20 @@ func RunCLIChat(ctx context.Context, opts CLIChatOptions) error {
 				return nil
 			}
 			switch {
+			case r.Status != nil:
+				if r.Status.OnSent != nil {
+					r.Status.OnSent(msgID + "-status")
+				}
+				fmt.Printf("bot> [Status] %s\n", r.Status.Text)
+			case r.Album != nil:
+				for _, item := range r.Album.Items {
+					fmt.Printf("bot> [Album image] %s\n", item.Caption)
+				}
 			case r.Text != "":
 				fmt.Printf("bot> %s\n", r.Text)
+				if r.OnTextSent != nil {
+					return r.OnTextSent(msgID + "-reply")
+				}
 			case r.Image != nil:
 				fmt.Printf("bot> [Image %dx%d %s, %d bytes] %s\n", r.Image.Width, r.Image.Height, r.Image.MIMEType, len(r.Image.Data), r.Image.Caption)
 			case r.Poll != nil:

@@ -157,7 +157,7 @@ func translateCmd(ctx context.Context, msg command.Message, args []string, reply
 			translated := strings.TrimSpace(b.String())
 			if translated != "" {
 				return reply(ctx, command.Reply{
-					Text: fmt.Sprintf("🌐 *Translation* _(%s → %s)_\n\n%s", srcLang, targetLang, translated),
+					VerbatimText: true, Text: fmt.Sprintf("🌐 *Translation* _(%s → %s)_\n\n%s", srcLang, targetLang, translated),
 				})
 			}
 		}
@@ -172,7 +172,7 @@ func translateCmd(ctx context.Context, msg command.Message, args []string, reply
 		return reply(ctx, command.Reply{Text: "Translation service is currently unavailable."})
 	}
 	return reply(ctx, command.Reply{
-		Text: fmt.Sprintf("🌐 *Translation* _(→ %s)_\n\n%s", targetLang, res.Text),
+		VerbatimText: true, Text: fmt.Sprintf("🌐 *Translation* _(→ %s)_\n\n%s", targetLang, res.Text),
 	})
 }
 
@@ -203,7 +203,7 @@ func lyricsCmd(ctx context.Context, _ command.Message, args []string, reply comm
 		if strings.TrimSpace(r.AlbumName) != "" {
 			header += fmt.Sprintf("\nAlbum: _%s_", r.AlbumName)
 		}
-		return reply(ctx, command.Reply{Text: header + "\n\n" + text})
+		return reply(ctx, command.Reply{VerbatimText: true, Text: header + "\n\n" + text})
 	}
 	return reply(ctx, command.Reply{Text: fmt.Sprintf("No lyrics found for %q.", query)})
 }
@@ -669,7 +669,7 @@ func readQRCmd(ctx context.Context, msg command.Message, _ []string, reply comma
 		return reply(ctx, command.Reply{Text: "No readable QR code found in that image."})
 	}
 	return reply(ctx, command.Reply{
-		Text: fmt.Sprintf("🔎 *Decoded QR Code*\n\n%s", res.GetText()),
+		VerbatimText: true, Text: fmt.Sprintf("🔎 *Decoded QR Code*\n\n%s", res.GetText()),
 	})
 }
 

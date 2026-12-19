@@ -10,8 +10,10 @@ import (
 )
 
 type memoryStore struct {
-	mu   sync.RWMutex
-	keys map[string]memoryEntry
+	mu        sync.Mutex
+	nextSweep time.Time
+	lease     time.Duration
+	keys      map[string]memoryEntry
 }
 
 type memoryEntry struct {
@@ -20,7 +22,7 @@ type memoryEntry struct {
 }
 
 func NewMemory() *memoryStore {
-	return &memoryStore{keys: make(map[string]memoryEntry)}
+	return &memoryStore{lease: DefaultLease, keys: make(map[string]memoryEntry)}
 }
 
 func (s *memoryStore) Begin(ctx context.Context, messageID string) (string, bool, error) {
@@ -33,15 +35,18 @@ func (s *memoryStore) Begin(ctx context.Context, messageID string) (string, bool
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	for k, e := range s.keys {
-		if now.After(e.expiry) {
-			delete(s.keys, k)
+	if !now.Before(s.nextSweep) {
+		s.nextSweep = now.Add(time.Minute)
+		for k, e := range s.keys {
+			if now.After(e.expiry) {
+				delete(s.keys, k)
+			}
 		}
 	}
-	if _, exists := s.keys[messageID]; exists {
+	if e, exists := s.keys[messageID]; exists && now.Before(e.expiry) {
 		return "", false, nil
 	}
-	s.keys[messageID] = memoryEntry{token: token, expiry: now.Add(2 * time.Minute)}
+	s.keys[messageID] = memoryEntry{token: token, expiry: now.Add(s.lease)}
 	return token, true, nil
 }
 
@@ -52,7 +57,7 @@ func (s *memoryStore) Complete(ctx context.Context, messageID, token string) err
 	if !ok || e.token != token {
 		return nil
 	}
-	e.expiry = time.Now().Add(24 * time.Hour)
+	e.expiry = time.Now().Add(Retention)
 	s.keys[messageID] = e
 	return nil
 }
@@ -60,7 +65,9 @@ func (s *memoryStore) Complete(ctx context.Context, messageID, token string) err
 func (s *memoryStore) Release(ctx context.Context, messageID, token string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.keys, messageID)
+	if e, ok := s.keys[messageID]; ok && e.token == token {
+		delete(s.keys, messageID)
+	}
 	return nil
 }
 

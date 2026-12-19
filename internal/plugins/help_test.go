@@ -33,6 +33,13 @@ func TestHelpOverviewReturnsBannerAndCleanDirectory(t *testing.T) {
 		t.Fatalf("decoded invalid JPEG from !help: %v", err)
 	}
 
+	body := got.Image.HelpMenuBody
+	if !strings.Contains(body, "01  │  *Core*\n02  │  *Media & Stickers*") || !strings.Contains(body, "\n09  │  *Access & Control*\n") {
+		t.Fatalf("unexpected section layout: %s", body)
+	}
+	if sec, ok := findSectionByQuery("02"); !ok || sec.id != "sticker" {
+		t.Fatal("section shortcut did not match the displayed row")
+	}
 	caption := got.Image.Caption
 	for _, want := range []string{
 		"*SONICOS // COMMAND INDEX*\n━━━━━━━━━━━━━━━━━━━━━",
@@ -43,7 +50,7 @@ func TestHelpOverviewReturnsBannerAndCleanDirectory(t *testing.T) {
 		"`!git` — Website, main repo & QR banner",
 		"── *Moderation & Shields* ──",
 		"`!antiraid`",
-		"`■ SONICOS ·",
+		" COMMANDS · PREFIX !`\n_Tip:_ `!help <category|cmd>` _for aliases_",
 	} {
 		if !strings.Contains(caption, want) {
 			t.Fatalf("expected !help caption to contain %q, got:\n%s", want, caption)
@@ -135,5 +142,37 @@ func TestHelpSkipsProfileLookupWhenSenderNamePresent(t *testing.T) {
 	}
 	if second.Image == nil || second.Image.Width != 1600 || second.Image.Height != 560 {
 		t.Fatalf("unexpected second !help reply: %+v", second)
+	}
+}
+
+func TestHelpStyleChangesHelpEnvelope(t *testing.T) {
+	store := openAccessTestStore(t)
+	msg := command.Message{FromMe: true, ModerationStore: store}
+	reg, err := command.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd, ok := reg.Lookup("helpstyle")
+	if !ok || cmd.Permission != string(command.PermOwner) {
+		t.Fatal("helpstyle must be owner-only")
+	}
+	run := func(text string) command.Reply {
+		msg.Text = botPrefix() + text
+		var result command.Reply
+		ok, err := reg.Dispatch(t.Context(), botPrefix(), msg, func(_ context.Context, r command.Reply) error { result = r; return nil })
+		if !ok || err != nil {
+			t.Fatalf("%s: %v", text, err)
+		}
+		return result
+	}
+	for _, mode := range []string{"classic", "interactive"} {
+		run("helpstyle " + mode)
+		if r := run("helpstyle"); !strings.Contains(r.Text, "> *Help format:* "+mode+"\n> *Classic:* "+botPrefix()+"helpstyle classic\n> *Interactive:* "+botPrefix()+"helpstyle interactive") {
+			t.Fatal(r.Text)
+		}
+		r := run("help")
+		if r.Image == nil || !strings.Contains(r.Image.Caption, "── *Core* ──") || (r.Image.HelpMenuBody != "") != (mode == "interactive") {
+			t.Fatalf("wrong %s help reply", mode)
+		}
 	}
 }

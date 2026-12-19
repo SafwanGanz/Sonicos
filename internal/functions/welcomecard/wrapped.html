@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Group}} — Sonicos Wrapped</title>
+<style>
+:root{--bg:{{.Theme.Background}};--ink:{{.Theme.Text}};--accent:{{.Theme.Accent}};--muted:{{.Theme.Secondary}}}
+*{box-sizing:border-box}body{margin:0;padding:clamp(18px,5vw,58px);background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}main{max-width:780px;margin:auto}
+header,dt,.score,summary,footer{font:600 .82rem/1.5 ui-monospace,monospace}header{display:flex;justify-content:space-between;letter-spacing:.12em;padding-bottom:1em;border-bottom:1px solid var(--muted)}header b:before{content:"■ ";color:var(--accent)}
+h1{font-size:clamp(2.4rem,9vw,5rem);line-height:1.05;letter-spacing:-.05em;margin:.55em 0 .15em;overflow-wrap:anywhere}.period{font:italic 1.4rem Georgia,serif;color:var(--muted);margin:0}dl{display:grid;grid-template-columns:repeat(3,1fr);gap:.75em;margin:2.5em 0}dt,summary{text-transform:uppercase}dd{font-size:clamp(1.8rem,6vw,3.5rem);font-weight:750;margin:0}details{border-top:2px solid var(--accent);padding:.8em 0}summary{cursor:pointer;padding:.4em 0;font-size:1rem}
+ol{list-style:none;padding:0;margin:.4em 0}li{display:grid;grid-template-columns:2.3em 1fr auto;gap:.6em;align-items:baseline;padding:.65em 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}li b{overflow-wrap:anywhere}li meter{display:block;width:min(14rem,100%);height:5px;margin-top:5px;appearance:none;border:0;background:transparent}li meter::-webkit-meter-bar{background:color-mix(in srgb,var(--ink) 15%,transparent);border:0;border-radius:0}li meter::-webkit-meter-optimum-value{background:var(--accent)}li meter::-moz-meter-bar{background:var(--accent)}.rank{font-family:monospace;color:var(--accent)}footer{color:var(--muted);margin-top:2em}
+</style><main><header><b>SONICOS</b><span>GROUP WRAPPED</span></header><h1>{{.Group}}</h1><p class="period">{{.Period}}</p>
+<dl><div><dt>Group XP</dt><dd>{{.XP}}</dd></div><div><dt>Quiz wins</dt><dd>{{.Wins}}</dd></div><div><dt>Scoring members</dt><dd>{{.Members}}</dd></div></dl>
+<details open><summary>XP leaders</summary><ol>{{range .XPLeaders}}<li><span class="rank">{{printf "%02d" .Rank}}</span><div><b>{{.Name}}</b><meter aria-label="XP relative to the leader" min="0" max="{{(index $.XPLeaders 0).Points}}" value="{{.Points}}"></meter></div><span class="score">{{.Points}} XP</span></li>{{end}}</ol></details>
+<details open><summary>Quiz wins</summary>{{if .WinLeaders}}<ol>{{range .WinLeaders}}<li><span class="rank">{{printf "%02d" .Rank}}</span><div><b>{{.Name}}</b><meter aria-label="Wins relative to the leader" min="0" max="{{(index $.WinLeaders 0).Points}}" value="{{.Points}}"></meter></div><span class="score">{{.Points}}</span></li>{{end}}</ol>{{else}}<p>No wins recorded yet.</p>{{end}}</details>
+{{if .Coverage}}<footer>{{.Coverage}}</footer>{{end}}</main></html>

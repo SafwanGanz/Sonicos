@@ -32,7 +32,7 @@ func askCmd(ctx context.Context, msg command.Message, args []string, reply comma
 		st := ai.Default().Status()
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"🤖 *Sonicos AI* _(provider: %s)_\n"+
+				"🤖 *Sonicos AI* _(provider: %[2]s)_\n"+
 					"• `%[1]sask <question>` _(or reply to a message/image)_\n"+
 					"• `%[1]sask voice <question>` — spoken voice note reply\n"+
 					"• `%[1]sask chat on|off` — opt-in auto-reply in this chat\n"+
@@ -81,9 +81,9 @@ func askProviderCmd(ctx context.Context, msg command.Message, args []string, rep
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
 				"🤖 *AI Provider Status*\n"+
-					"• Active Engine: `%s`\n"+
-					"• Model Override: `%s`\n"+
-					"• Gemini Key: %s · Groq Key: %s\n"+
+					"> *Active Engine:* %s\n"+
+					"> *Model Override:* %s\n"+
+					"> *Gemini Key:* %s · *Groq Key:* %s\n"+
 					"Change: `%sask provider <auto|gemini|groq>`",
 				st.AIProvider, model,
 				configuredBadge(st.GeminiConfigured), configuredBadge(st.GroqConfigured),
@@ -142,7 +142,7 @@ func askChatModeCmd(ctx context.Context, msg command.Message, args []string, rep
 			state = "ON"
 		}
 		return reply(ctx, command.Reply{
-			Text: fmt.Sprintf("🤖 *AI Auto-Reply Chat:* *%s*\n%s\nToggle: `%sask chat on` | `%sask chat off`", state, hint, prefix, prefix),
+			Text: fmt.Sprintf("> *AI Auto-Reply Chat:* %s\n> *Behavior:* %s\n> *Enable:* %sask chat on\n> *Disable:* %sask chat off", state, hint, prefix, prefix),
 		})
 	}
 	enable, ok := parseOnOff(args[0])
@@ -237,7 +237,7 @@ func askAndReply(ctx context.Context, msg command.Message, prompt string, voiceR
 	}
 
 	if !voiceReply {
-		return reply(ctx, command.Reply{Text: res.Text})
+		return reply(ctx, command.Reply{VerbatimText: true, Text: res.Text})
 	}
 
 	ttsRes, ttsErr := ai.Default().SynthesizeTTS(ctx, ai.TTSRequest{
@@ -255,13 +255,13 @@ func askAndReply(ctx context.Context, msg command.Message, prompt string, voiceR
 	})
 	if ttsErr != nil {
 		slog.Warn("ask voice synthesis fallback to text", "chat", msg.Chat, "error", ttsErr)
-		return reply(ctx, command.Reply{Text: res.Text})
+		return reply(ctx, command.Reply{VerbatimText: true, Text: res.Text})
 	}
 
 	opusData, seconds, waveform, encErr := audioToOpusPTT(ctx, ttsRes.Audio, ttsRes.Format)
 	if encErr != nil {
 		slog.Warn("ask voice encode fallback to text", "chat", msg.Chat, "error", encErr)
-		return reply(ctx, command.Reply{Text: res.Text})
+		return reply(ctx, command.Reply{VerbatimText: true, Text: res.Text})
 	}
 
 	return reply(ctx, command.Reply{

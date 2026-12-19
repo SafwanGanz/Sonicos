@@ -2250,7 +2250,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https: http:")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https: http:")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(http.StatusOK)
@@ -2335,6 +2335,9 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("/health", s.handleHealth)
 
+	mux.HandleFunc("/community", s.corsAuth(s.handleCommunity))
+	mux.HandleFunc("/automations", s.corsAuth(s.handleAutomations))
+	mux.HandleFunc("/traffic", s.corsAuth(s.handleTraffic))
 	mux.HandleFunc("/status", s.corsAuth(s.handleStatus))
 	mux.HandleFunc("/events", s.corsAuth(s.handleEvents))
 	mux.HandleFunc("/qr", s.corsAuth(s.handleQR))
@@ -2365,6 +2368,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/auth/logout", s.cors(s.handleLogout))
 	mux.HandleFunc("/auth/me", s.cors(s.handleMe))
 
+	mux.Handle("GET /fonts/", http.FileServer(http.FS(static.Fonts)))
+	mux.HandleFunc("GET /console.css", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
+		w.Write(static.ConsoleCSS)
+	})
+	mux.HandleFunc("GET /console.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Write(static.ConsoleJS)
+	})
 	mux.HandleFunc("/", s.cors(s.handleIndex))
 
 	return mux

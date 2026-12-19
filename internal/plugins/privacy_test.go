@@ -153,14 +153,14 @@ func TestPrivacyHereScopingAndLegacyCleanup(t *testing.T) {
 	if err := autoVVCmd(ctx, groupA, nil, replyFn); err != nil {
 		t.Fatalf("autoVVCmd status groupA: %v", err)
 	}
-	if len(replies) != 1 || !strings.Contains(replies[0].Text, "This Chat: *ON (here)*") {
+	if len(replies) != 1 || !strings.Contains(replies[0].Text, "> *This Chat:* ON (here)") {
 		t.Fatalf("expected ON (here) status in Group A, got %+v", replies)
 	}
 	replies = nil
 	if err := autoVVCmd(ctx, groupB, nil, replyFn); err != nil {
 		t.Fatalf("autoVVCmd status groupB: %v", err)
 	}
-	if len(replies) != 1 || !strings.Contains(replies[0].Text, "This Chat: *OFF*") {
+	if len(replies) != 1 || !strings.Contains(replies[0].Text, "> *This Chat:* OFF") {
 		t.Fatalf("expected OFF status in Group B, got %+v", replies)
 	}
 

@@ -177,3 +177,45 @@ func TestDecodeMessageExtractsSenderAndChatAltJIDs(t *testing.T) {
 		t.Fatalf("unexpected group alt JIDs: senderAlt=%q chatAlt=%q", grpMsg.SenderAlt, grpMsg.ChatAlt)
 	}
 }
+
+func TestDecodeMessageRejectsSKDMOnlyGroupEvent(t *testing.T) {
+	chat := types.NewJID("1203630001", types.GroupServer)
+	sender := types.NewJID("88776655", types.HiddenUserServer)
+
+	skdmOnly := &events.Message{
+		Message: &waE2E.Message{
+			SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{
+				GroupID:                             proto.String(chat.String()),
+				AxolotlSenderKeyDistributionMessage: []byte{1, 2, 3},
+			},
+			MessageContextInfo: &waE2E.MessageContextInfo{},
+		},
+	}
+	skdmOnly.Info.ID = "skdm-only-1"
+	skdmOnly.Info.Chat = chat
+	skdmOnly.Info.Sender = sender
+	skdmOnly.Info.IsGroup = true
+
+	if msg, ok := DecodeMessage(nil, skdmOnly); ok {
+		t.Fatalf("expected DecodeMessage to reject SKDM-only group event, got %+v", msg)
+	}
+
+	combined := &events.Message{
+		Message: &waE2E.Message{
+			SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{
+				GroupID:                             proto.String(chat.String()),
+				AxolotlSenderKeyDistributionMessage: []byte{1, 2, 3},
+			},
+			Conversation: proto.String("help"),
+		},
+	}
+	combined.Info.ID = "skdm-combined-1"
+	combined.Info.Chat = chat
+	combined.Info.Sender = sender
+	combined.Info.IsGroup = true
+
+	msg, ok := DecodeMessage(nil, combined)
+	if !ok || msg.Text != "help" {
+		t.Fatalf("expected DecodeMessage to accept combined SKDM+Conversation event, got ok=%v text=%q", ok, msg.Text)
+	}
+}

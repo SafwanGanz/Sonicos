@@ -197,7 +197,7 @@ func (b *Bot) handleUndecryptableMessage(ctx context.Context, evt *events.Undecr
 		return
 	}
 	if b.logger != nil {
-		b.logger.Debug("received undecryptable WhatsApp message",
+		b.logger.Warn("received undecryptable WhatsApp message",
 			"chat", evt.Info.Chat.ToNonAD().String(),
 			"sender", evt.Info.Sender.ToNonAD().String(),
 			"message_id", string(evt.Info.ID),
@@ -212,9 +212,33 @@ func (b *Bot) handlePlaceholderResend(ctx context.Context, evt *events.Message) 
 		return
 	}
 	b.rememberViewOnce(ctx, evt)
-	if b.isMessageWithinLiveWindow(evt) {
-		b.observeMessageForPrivacy(ctx, evt)
+	if !b.isMessageWithinLiveWindow(evt) {
+		return
 	}
+	b.observeMessageForPrivacy(ctx, evt)
+	if evt.Info.Timestamp.IsZero() {
+		return
+	}
+	if age := b.currentTime().Sub(evt.Info.Timestamp.UTC()); age > placeholderCommandMaxAge {
+		return
+	}
+	if _, _, isRevoke := isRevokeProtocolMessage(evt); isRevoke {
+		return
+	}
+	if _, _, _, isEdit := isEditProtocolMessage(evt); isEdit {
+		return
+	}
+	if isNonActionableProtocolEvent(evt) {
+		return
+	}
+	// Recover live commands that initially failed decryption and were resent by
+	// the primary phone via PLACEHOLDER_MESSAGE_RESEND. Clear the resend/web
+	// markers on a copy so DecodeMessage accepts it; durable queue / idempotency
+	// still deduplicates by (chat_jid, message_id) if a normal retry already ran.
+	liveEvt := *evt
+	liveEvt.UnavailableRequestID = ""
+	liveEvt.SourceWebMsg = nil
+	b.deliverMessage(ctx, &liveEvt)
 }
 
 type fallbackMediaSource struct {

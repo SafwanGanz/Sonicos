@@ -156,7 +156,7 @@ func antiCallCmd(ctx context.Context, msg command.Message, args []string, reply 
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"📵 *Anti-Call Protection*\n> Status: *%s*\n> Auto-Reply: %s\n\nUsage:\n• `%[3]santicall on|off`\n• `%[3]santicall msg <text>`\n• `%[3]santicall clearmsg`",
+				"📵 *Anti-Call Protection*\n> *Status:* %s\n> *Auto-Reply:* %s\n\nUsage:\n• `%[3]santicall on|off`\n• `%[3]santicall msg <text>`\n• `%[3]santicall clearmsg`",
 				boolLabel(cfg.AntiCallEnabled, "ON", "OFF"), replyMsg, p,
 			),
 		})
@@ -205,13 +205,13 @@ func accountPrivacyCmd(ctx context.Context, msg command.Message, args []string, 
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
 				"🔒 *WhatsApp Account Privacy*\n"+
-					"> `lastseen`: *%s*\n"+
-					"> `online`: *%s*\n"+
-					"> `pp`: *%s*\n"+
-					"> `status`: *%s*\n"+
-					"> `groupadd`: *%s*\n"+
-					"> `calls`: *%s*\n"+
-					"> `readreceipts`: *%s*\n\n"+
+					"> *lastseen:* %s\n"+
+					"> *online:* %s\n"+
+					"> *pp:* %s\n"+
+					"> *status:* %s\n"+
+					"> *groupadd:* %s\n"+
+					"> *calls:* %s\n"+
+					"> *readreceipts:* %s\n\n"+
 					"Update: `%sprivacy <setting> <value>`\n"+
 					"_Values: all | contacts | contact_blacklist | none (online: all|match_last_seen, calls: all|known, readreceipts: all|none)_",
 				settings["lastseen"], settings["online"], settings["pp"], settings["status"],
@@ -273,7 +273,7 @@ func handlePrivacyTargetCmd(ctx context.Context, msg command.Message, args []str
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"%s *%s*\nThis Chat: *%s* · Global: `%s` · Scoped Chats: *%d*\n%sUsage: `%s%s <%s>`",
+				"%s *%s*\n> *This Chat:* %s\n> *Global:* %s  ·  *Scoped Chats:* %d\n%sUsage: `%s%s <%s>`",
 				spec.icon, spec.label, thisChat, global, len(spec.getScopedChats(cfg)), extra, p, spec.cmdName, spec.targetsHint,
 			),
 		})
@@ -453,9 +453,9 @@ func autoStatusCmd(ctx context.Context, msg command.Message, args []string, repl
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
 				"👀 *Auto-Status Automation*\n"+
-					"> View Statuses: *%s*\n"+
-					"> Like Reactions: *%s*\n"+
-					"> Emojis: %s\n\n"+
+					"> *View Statuses:* %s\n"+
+					"> *Like Reactions:* %s\n"+
+					"> *Emojis:* %s\n\n"+
 					"Usage:\n"+
 					"• `%[4]sautostatus view on|off`\n"+
 					"• `%[4]sautostatus like on|off`\n"+

@@ -11,20 +11,21 @@ import (
 
 func init() {
 	command.Register(command.Command{
-		Name:        "setprefix",
-		Aliases:     []string{"prefix", "changeprefix"},
-		Category:    "Control",
-		Description: "Change or turn off the bot command prefix: setprefix <symbol|off>",
-		Permission:  string(command.PermOwner),
-		Hidden:      true,
-		Handler:     setPrefixCmd,
+		Name:         "setprefix",
+		ReplySection: "COMMAND PREFIX",
+		Aliases:      []string{"prefix", "changeprefix"},
+		Category:     "Control",
+		Description:  "Change or turn off the bot command prefix: setprefix <symbol|off>",
+		Permission:   string(command.PermOwner),
+		Hidden:       true,
+		Handler:      setPrefixCmd,
 	})
 }
 
 func setPrefixCmd(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
 	cur := command.CurrentPrefix()
 	if len(args) == 0 || strings.EqualFold(strings.TrimSpace(args[0]), "status") {
-		curLabel := fmt.Sprintf("`%s`", cur)
+		curLabel := cur
 		sample := cur + "ping"
 		if cur == "" {
 			curLabel = "OFF (no prefix)"
@@ -32,7 +33,7 @@ func setPrefixCmd(ctx context.Context, msg command.Message, args []string, reply
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"Current prefix: %s (e.g. `%s`).\nSend `%ssetprefix <new>` (1–3 chars, no spaces) or `%ssetprefix off` to disable the prefix.",
+				"> *Prefix:* %s  ·  *Example:* %s\n> *Change:* %ssetprefix <new> (1–3 characters, no spaces)\n> *Disable:* %ssetprefix off",
 				curLabel, sample, cur, cur,
 			),
 		})
@@ -56,10 +57,10 @@ func setPrefixCmd(ctx context.Context, msg command.Message, args []string, reply
 
 	if next == "" {
 		return reply(ctx, command.Reply{
-			Text: "✅ Command prefix turned *OFF*.\nSend commands directly without a prefix (e.g. `ping`, `help`, or `setprefix !` to restore a prefix).",
+			Text: "> *Prefix:* OFF\n> *Examples:* ping · help\n> *Restore:* setprefix !",
 		})
 	}
 	return reply(ctx, command.Reply{
-		Text: fmt.Sprintf("✅ Command prefix changed to `%s`.\nUse `%sping`, `%shelp`, or `%ssetprefix off`.", next, next, next, next),
+		Text: fmt.Sprintf("> *Prefix:* %s\n> *Examples:* %sping · %shelp\n> *Disable:* %ssetprefix off", next, next, next, next),
 	})
 }

@@ -35,7 +35,7 @@ var curatedProfanityPreset = []string{
 }
 
 func init() {
-	command.Watch(watchBannedStickers)
+	command.SetGroupGuard(moderateGroup)
 
 	for _, cmd := range []command.Command{
 		{
@@ -172,12 +172,14 @@ func init() {
 	}
 }
 
-func watchBannedStickers(ctx context.Context, msg command.Message, reply command.ReplyFunc) error {
+func moderateGroup(ctx context.Context, msg command.Message, reply command.ReplyFunc) (bool, error) {
 	if !msg.Group || msg.FromMe || msg.ModerationStore == nil || owner.IsPrivate() {
-		return nil
+		return false, nil
 	}
-	if cfg, err := msg.ModerationStore.GetGroupConfig(ctx, msg.Chat); err == nil && (!cfg.BotEnabled || !cfg.ModerationEnabled) {
-		return nil
+	if cfg, err := msg.ModerationStore.GetGroupConfig(ctx, msg.Chat); err != nil {
+		return false, err
+	} else if !cfg.BotEnabled || !cfg.ModerationEnabled {
+		return false, nil
 	}
 
 	if msg.Sticker != nil {
@@ -188,10 +190,10 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 
 		entry, banned, err := msg.ModerationStore.IsStickerBanned(ctx, msg.Chat, msg.Sticker.FileSHA256, msg.Sticker.AudioSHA256)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if banned {
-			return handleBlacklistedStickerMatch(ctx, msg, entry, reply)
+			return true, handleBlacklistedStickerMatch(ctx, msg, entry, reply)
 		}
 	}
 
@@ -202,7 +204,7 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			if err != nil {
 				slog.Error("check group link blacklist", "chat", msg.Chat, "sender", msg.Sender, "error", err)
 			} else if blacklisted {
-				return kickLinkBlacklistMember(ctx, msg, reply, "is on this group's link blacklist and was removed.")
+				return true, kickLinkBlacklistMember(ctx, msg, reply, "is on this group's link blacklist and was removed.")
 			}
 		}
 	}
@@ -210,18 +212,18 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 	shields, err := msg.ModerationStore.GetShields(ctx, msg.Chat)
 	if err != nil {
 		slog.Warn("load group shields", "chat", msg.Chat, "error", err)
-		return nil
+		return false, err
 	}
 	if !shields.AntiLoud && !shields.AntiLink && !shields.AntiWord && !shields.AntiStatus && !shields.AntiSpam && !shields.AntiStickerFlood && !shields.AntiTag {
-		return nil
+		return false, nil
 	}
 	if msg.GroupService == nil {
-		return nil
+		return false, nil
 	}
 	info, err := msg.GroupService.GetInfo(ctx, msg.Chat)
 	if err != nil {
 		slog.Error("fetch group info for shields", "chat", msg.Chat, "error", err)
-		return nil
+		return false, err
 	}
 
 	userID := jidUser(msg.Sender)
@@ -232,12 +234,12 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 
 	if shields.AntiLoud {
 		if triggered, err := checkAntiLoud(ctx, msg, shields, userID, isAdmin, botIsAdmin, reply); err != nil || triggered {
-			return err
+			return triggered, err
 		}
 	}
 
 	if isAdmin {
-		return nil
+		return false, nil
 	}
 
 	warnLimit := effectiveWarnLimit(shields)
@@ -247,7 +249,7 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 		if mode == "" {
 			mode = "delete"
 		}
-		return applyShieldViolation(ctx, msg, userID, "posted a group status mention", mode, "status_warn", warnLimit, botIsAdmin, reply)
+		return true, applyShieldViolation(ctx, msg, userID, "posted a group status mention", mode, "status_warn", warnLimit, botIsAdmin, reply)
 	}
 
 	if shields.AntiTag {
@@ -260,7 +262,7 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			if mode == "" {
 				mode = "warn"
 			}
-			return applyShieldViolation(ctx, msg, userID, fmt.Sprintf("mass-tagged %d members", len(msg.MentionedJIDs)), mode, "tag_warn", warnLimit, botIsAdmin, reply)
+			return true, applyShieldViolation(ctx, msg, userID, fmt.Sprintf("mass-tagged %d members", len(msg.MentionedJIDs)), mode, "tag_warn", warnLimit, botIsAdmin, reply)
 		}
 	}
 
@@ -268,13 +270,13 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 		if !msg.IsGroupStatus && countRecognizedLinks(msg.Text) >= 3 {
 			userJIDs := linkBlacklistJIDs(msg)
 			if len(userJIDs) == 0 {
-				return reply(ctx, command.Reply{Text: "I couldn't verify the sender's WhatsApp ID, so the link blacklist was not changed."})
+				return true, reply(ctx, command.Reply{Text: "I couldn't verify the sender's WhatsApp ID, so the link blacklist was not changed."})
 			}
 			if err := msg.ModerationStore.AddLinkBlacklist(ctx, msg.Chat, userJIDs, "auto:3-links"); err != nil {
 				slog.Error("persist automatic link blacklist", "chat", msg.Chat, "sender", msg.Sender, "error", err)
-				return kickLinkBlacklistMember(ctx, msg, reply, "sent at least three links. The removal was attempted, but the blacklist could not be saved; check the bot logs.")
+				return true, kickLinkBlacklistMember(ctx, msg, reply, "sent at least three links. The removal was attempted, but the blacklist could not be saved; check the bot logs.")
 			}
-			return kickLinkBlacklistMember(ctx, msg, reply, "sent at least three links, was blacklisted, and was removed.")
+			return true, kickLinkBlacklistMember(ctx, msg, reply, "sent at least three links, was blacklisted, and was removed.")
 		}
 		if blocked, matched := shouldBlockLink(msg.Text, shields); blocked {
 			reason := "sent a blocked link"
@@ -285,7 +287,7 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			if mode == "" {
 				mode = "warn"
 			}
-			return applyShieldViolation(ctx, msg, userID, reason, mode, "link_warn", warnLimit, botIsAdmin, reply)
+			return true, applyShieldViolation(ctx, msg, userID, reason, mode, "link_warn", warnLimit, botIsAdmin, reply)
 		}
 	}
 
@@ -295,7 +297,7 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			if mode == "" {
 				mode = "warn"
 			}
-			return applyShieldViolation(ctx, msg, userID, fmt.Sprintf("used a blocked word (%q)", matched), mode, "word_warn", warnLimit, botIsAdmin, reply)
+			return true, applyShieldViolation(ctx, msg, userID, fmt.Sprintf("used a blocked word (%q)", matched), mode, "word_warn", warnLimit, botIsAdmin, reply)
 		}
 	}
 
@@ -309,14 +311,14 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			}
 			if w, _ := msg.ModerationStore.IncrementRate(ctx, msg.Chat, "stkflood_warn", userID, shieldWarnCooldown); w == 1 {
 				if botIsAdmin {
-					return enforceStrikeOnly(ctx, msg, userID, "flooded stickers", reply)
+					return true, enforceStrikeOnly(ctx, msg, userID, "flooded stickers", reply)
 				}
-				return reply(ctx, command.Reply{
+				return true, reply(ctx, command.Reply{
 					Text:     fmt.Sprintf("⚠️ @%s, please stop flooding stickers.", userID),
 					Mentions: []string{msg.Sender},
 				})
 			}
-			return nil
+			return true, nil
 		}
 
 	}
@@ -331,17 +333,18 @@ func watchBannedStickers(ctx context.Context, msg command.Message, reply command
 			}
 			if w, _ := msg.ModerationStore.IncrementRate(ctx, msg.Chat, "msgspam_warn", userID, shieldWarnCooldown); w == 1 {
 				if botIsAdmin {
-					return enforceStrikeOnly(ctx, msg, userID, "spammed messages", reply)
+					return true, enforceStrikeOnly(ctx, msg, userID, "spammed messages", reply)
 				}
-				return reply(ctx, command.Reply{
+				return true, reply(ctx, command.Reply{
 					Text:     fmt.Sprintf("⚠️ @%s, please slow down and stop spamming.", userID),
 					Mentions: []string{msg.Sender},
 				})
 			}
+			return true, nil
 		}
 	}
 
-	return nil
+	return false, nil
 }
 
 func countRecognizedLinks(text string) int {
@@ -1085,9 +1088,9 @@ func antiLinkCmd(ctx context.Context, msg command.Message, args []string, reply 
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"🔗 *Anti-Link Shield:* *%s* _(mode: %s)_\n"+
-					"> Allowed domains: %s\n"+
-					"> Blocked scope: %s\n\n"+
+				"> *Anti-Link Shield:* %s  ·  *Mode:* %s\n"+
+					"> *Allowed domains:* %s\n"+
+					"> *Blocked scope:* %s\n\n"+
 					"Commands:\n"+
 					"• `%santilink on|off`\n"+
 					"• `%santilink mode warn|delete|kick`\n"+
@@ -1293,9 +1296,9 @@ func antiWordCmd(ctx context.Context, msg command.Message, args []string, reply 
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"🤬 *Anti-Word Filter:* *%s* _(mode: %s)_\n"+
-					"> Built-in Preset: *%s*\n"+
-					"> Custom Words (%d): %s\n\n"+
+				"> *Anti-Word Filter:* %s  ·  *Mode:* %s\n"+
+					"> *Built-in Preset:* %s\n"+
+					"> *Custom Words (%d):* %s\n\n"+
 					"Commands:\n"+
 					"• `%santiword on|off`\n"+
 					"• `%santiword mode warn|delete|kick`\n"+
@@ -1396,7 +1399,7 @@ func antiStatusCmd(ctx context.Context, msg command.Message, args []string, repl
 	if len(args) == 0 || strings.EqualFold(args[0], "status") {
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"📢 *Anti-Status Mention Shield:* *%s* _(mode: %s)_\nUsage: `%santistatus on|off` · `%santistatus mode delete|warn|kick`",
+				"> *Anti-Status Mention Shield:* %s  ·  *Mode:* %s\nUsage: `%santistatus on|off` · `%santistatus mode delete|warn|kick`",
 				boolLabel(shields.AntiStatus, "ON", "OFF"), shields.AntiStatusMode, p, p,
 			),
 		})
@@ -1444,7 +1447,7 @@ func warnLimitCmd(ctx context.Context, msg command.Message, args []string, reply
 	limit := effectiveWarnLimit(shields)
 	if len(args) == 0 {
 		return reply(ctx, command.Reply{
-			Text: fmt.Sprintf("⚠️ Current warning threshold: *%d strikes* before auto-kick.\nSet: `%swarnlimit <1-20>`", limit, botPrefix()),
+			Text: fmt.Sprintf("> *Warning threshold:* %d strikes before auto-kick\n> *Set:* %swarnlimit <1-20>", limit, botPrefix()),
 		})
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(args[0]))
@@ -1634,7 +1637,7 @@ func antiTagCmd(ctx context.Context, msg command.Message, args []string, reply c
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"🏷️ *Anti-Tag Shield*\n> Status: *%s*\n> Mention Limit: *%d*\n> Mode: *%s*\n\nUsage:\n• `%[4]santitag on|off`\n• `%[4]santitag limit <2-100>`\n• `%[4]santitag mode warn|delete|kick`",
+				"🏷️ *Anti-Tag Shield*\n> *Status:* %s\n> *Mention Limit:* %d\n> *Mode:* %s\n\nUsage:\n• `%[4]santitag on|off`\n• `%[4]santitag limit <2-100>`\n• `%[4]santitag mode warn|delete|kick`",
 				boolLabel(s.AntiTag, "ON", "OFF"), lim, mode, p,
 			),
 		})
@@ -1699,7 +1702,7 @@ func antiForeignCmd(ctx context.Context, msg command.Message, args []string, rep
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"🌍 *Anti-Foreign Guard*\n> Status: *%s*\n> Allowed Country Codes: %s\n\nUsage:\n• `%[3]santiforeign allow <codes...>` (e.g. `1 44 91`)\n• `%[3]santiforeign del <codes...>`\n• `%[3]santiforeign on|off`",
+				"🌍 *Anti-Foreign Guard*\n> *Status:* %s\n> *Allowed Country Codes:* %s\n\nUsage:\n• `%[3]santiforeign allow <codes...>` (e.g. `1 44 91`)\n• `%[3]santiforeign del <codes...>`\n• `%[3]santiforeign on|off`",
 				boolLabel(s.AntiForeign, "ON", "OFF"), codes, p,
 			),
 		})
@@ -1817,8 +1820,7 @@ func shieldsStatusCmd(ctx context.Context, msg command.Message, _ []string, repl
 				"> *Anti-Spam:* %s (>%d msgs/%ds)\n"+
 				"> *Sticker Flood:* %s (>%d stk/%ds)\n"+
 				"> *Anti-Raid:* %s (≥5 joins/10s)\n"+
-				"> *Warn Limit:* %d strikes\n\n"+
-				"`■ SONICOS · SHIELDS`",
+				"> *Warn Limit:* %d strikes",
 			helpMenuRule,
 			boolLabel(s.AntiLoud, "ON", "OFF"), s.AntiLoudDB,
 			boolLabel(s.AntiLink, "ON", "OFF"), s.AntiLinkMode, len(s.AntiLinkAllow), len(s.AntiLinkBlock),

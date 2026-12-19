@@ -36,7 +36,8 @@ var menuSections = []menuSection{
 	{id: "sticker", title: "Media & Stickers", aliases: []string{"stickers", "media", "studio", "voice"}},
 	{id: "download", title: "Downloads", aliases: []string{"dl", "downloader", "downloads"}},
 	{id: "utilities", title: "Utilities & AI", aliases: []string{"util", "tools", "ai"}},
-	{id: "group", title: "Group", aliases: []string{"members", "community"}},
+	{id: "group", title: "Group", aliases: []string{"members"}},
+	{id: "community", title: "Community", aliases: []string{"games", "xp"}},
 	{id: "admin", title: "Admin & Settings", aliases: []string{"admins", "settings", "manage"}},
 	{id: "moderation", title: "Moderation & Shields", aliases: []string{"mod", "shields", "security"}},
 	{id: "control", title: "Access & Control", aliases: []string{"owner", "sudo", "access", "private", "mode"}},
@@ -67,6 +68,20 @@ var moderationCommands = map[string]bool{
 
 var shortDesc = map[string]string{
 	"help":             "Menu & command guides",
+	"catchup":          "Summarize opted-in group text",
+	"auto":             "Automate replies and announcements",
+	"shazam":           "Identify music from audio or video",
+	"songlink":         "Cross-platform links for any song",
+	"movie":            "Search movies on IMDb",
+	"tv":               "Search TV shows and schedules",
+	"memegen":          "Random memes or caption templates",
+	"shorturl":         "Shorten long URLs with is.gd",
+	"expand":           "Safely trace shortened URL redirects",
+	"ip":               "IP geolocation, ISP and ASN lookup",
+	"dns":              "Domain RDAP registration & DNS records",
+	"doctor":           "Check storage and dependencies",
+	"short":            "Summarize a voice note",
+	"tasks":            "Extract tasks from a voice note",
 	"ping":             "Latency, host & memory",
 	"git":              "Website, main repo & QR banner",
 	"sticker":          "Photo, GIF or video to sticker",
@@ -191,6 +206,8 @@ func sectionFor(cmd command.Command) string {
 		return "sticker"
 	case "Utilities":
 		return "utilities"
+	case "Community":
+		return "community"
 	case "Group (Members)":
 		return "group"
 	case "Media":
@@ -211,8 +228,8 @@ func findSectionByQuery(query string) (menuSection, bool) {
 	if q == "" {
 		return menuSection{}, false
 	}
-	for _, sec := range menuSections {
-		if strings.EqualFold(sec.id, q) || strings.EqualFold(sec.title, q) {
+	for i, sec := range menuSections {
+		if q == fmt.Sprintf("%02d", i+1) || strings.EqualFold(sec.id, q) || strings.EqualFold(sec.title, q) {
 			return sec, true
 		}
 		for _, a := range sec.aliases {
@@ -303,7 +320,7 @@ func helpSessionStats(ctx context.Context, msg command.Message) (requester, host
 	return requester, hostLabel, ramMB, uptimeStr
 }
 
-const helpMenuRule = "━━━━━━━━━━━━━━━━━━━━━"
+const helpMenuRule = command.MenuRule
 
 func help(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
 	registry, err := command.Default()
@@ -314,7 +331,8 @@ func help(ctx context.Context, msg command.Message, args []string, reply command
 	commands := visibleCommands(registry.Commands())
 	grouped := groupRegisteredCommands(commands)
 
-	if len(args) > 0 {
+	fullIndex := len(args) == 1 && strings.EqualFold(args[0], "index")
+	if len(args) > 0 && !fullIndex {
 		rawQuery := strings.Join(args, " ")
 		if sec, ok := findSectionByQuery(rawQuery); ok {
 			return reply(ctx, command.Reply{Text: buildCategoryHelpText(prefix, sec, grouped[sec.id])})
@@ -337,16 +355,18 @@ func help(ctx context.Context, msg command.Message, args []string, reply command
 	fmt.Fprintf(&out, "> *User:* %s  ·  *Host:* %s\n", requester, hostLabel)
 	fmt.Fprintf(&out, "> *RAM:* %.0f MB  ·  *Uptime:* %s  ·  *Mode:* %s  ·  *Commands:* %d\n", ramMB, uptimeStr, strings.ToUpper(owner.Mode()), len(commands))
 
-	var catNames []string
-	for _, sec := range menuSections {
+	intro := out.String()
+	var catNames, sectionRows []string
+	for i, sec := range menuSections {
 		cmds := grouped[sec.id]
 		if len(cmds) == 0 {
 			continue
 		}
 		catNames = append(catNames, sec.title)
+		sectionRows = append(sectionRows, fmt.Sprintf("%02d  │  *%s*", i+1, sec.title))
 		fmt.Fprintf(&out, "\n── *%s* ──\n", sec.title)
 		for _, cmd := range cmds {
-			fmt.Fprintf(&out, "`%s%s` — %s\n", prefix, cmd.Name, menuDescription(cmd))
+			fmt.Fprintf(&out, "`%s%s` — %s\n", prefix, cmd.Name, strings.ReplaceAll(menuDescription(cmd), "!", prefix))
 		}
 	}
 
@@ -354,18 +374,24 @@ func help(ctx context.Context, msg command.Message, args []string, reply command
 	if prefixLabel == "" {
 		prefixLabel = "NONE"
 	}
-	fmt.Fprintf(&out, "\n`■ SONICOS · %d COMMANDS · PREFIX %s`  ·  _Tip: `%shelp <category|cmd>` for aliases_", len(commands), prefixLabel, prefix)
+	fmt.Fprintf(&out, "\n`■ %d COMMANDS · PREFIX %s`\n_Tip:_ `%shelp <category|cmd>` _for aliases_", len(commands), prefixLabel, prefix)
 	caption := out.String()
-
-	themeMode := "dark"
-	if msg.Group && msg.ModerationStore != nil {
-		if cfg, err := msg.ModerationStore.GetGroupConfig(ctx, msg.Chat); err == nil && cfg.WelcomeTheme != "" {
-			themeMode = cfg.WelcomeTheme
-		}
+	if fullIndex {
+		return reply(ctx, command.Reply{Text: caption})
+	}
+	style, err := currentHelpStyle(ctx, msg)
+	if err != nil {
+		slog.Warn("read help style, using classic menu", "error", err)
+	}
+	var helpMenuBody string
+	if style == "interactive" {
+		helpMenuBody = fmt.Sprintf("%s\n■  *SECTION DIRECTORY*\n%s\n%s\n\n■ %d COMMANDS · PREFIX %s\n_Tip:_ %shelp 02 — open Media & Stickers", intro, helpMenuRule, strings.Join(sectionRows, "\n"), len(commands), prefixLabel, prefix)
 	}
 
+	themeMode := groupCardTheme(ctx, msg)
+
 	jpegData, thumbData, w, h, renderErr := welcomecard.GenerateHelpCardJPEG(welcomecard.HelpCardOptions{
-		Title:         "Sonicos",
+		Title:         "SONICOS",
 		Prefix:        prefix,
 		CommandCount:  len(commands),
 		CategoryCount: len(catNames),
@@ -377,12 +403,13 @@ func help(ctx context.Context, msg command.Message, args []string, reply command
 	if renderErr == nil && len(jpegData) > 0 {
 		return reply(ctx, command.Reply{
 			Image: &command.ImageReply{
-				Data:     jpegData,
-				Thumb:    thumbData,
-				MIMEType: "image/jpeg",
-				Width:    uint32(w),
-				Height:   uint32(h),
-				Caption:  caption,
+				HelpMenuBody: helpMenuBody,
+				Data:         jpegData,
+				Thumb:        thumbData,
+				MIMEType:     "image/jpeg",
+				Width:        uint32(w),
+				Height:       uint32(h),
+				Caption:      caption,
 			},
 		})
 	} else if renderErr != nil {
@@ -394,7 +421,7 @@ func help(ctx context.Context, msg command.Message, args []string, reply command
 
 func buildCategoryHelpText(prefix string, sec menuSection, cmds []command.Command) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "*Sonicos* — _%s (%d commands)_\n\n", sec.title, len(cmds))
+	fmt.Fprintf(&b, "*SONICOS* — _%s (%d commands)_\n\n", sec.title, len(cmds))
 	for _, cmd := range cmds {
 		tokens := make([]string, 0, 1+len(cmd.Aliases))
 		tokens = append(tokens, "`"+prefix+cmd.Name+"`")
@@ -402,9 +429,9 @@ func buildCategoryHelpText(prefix string, sec menuSection, cmds []command.Comman
 			tokens = append(tokens, "`"+prefix+a+"`")
 		}
 		fmt.Fprintf(&b, "── %s ──\n", strings.Join(tokens, " · "))
-		fmt.Fprintf(&b, "> %s\n", strings.TrimSpace(cmd.Description))
+		fmt.Fprintf(&b, "> %s\n", strings.ReplaceAll(strings.TrimSpace(cmd.Description), "!", prefix))
 	}
-	fmt.Fprintf(&b, "\n`■ SONICOS · %s`  ·  _Run `%shelp <cmd>` for details_", strings.ToUpper(sec.title), prefix)
+	fmt.Fprintf(&b, "\n_Tip:_ `%shelp <cmd>` _for details_", prefix)
 	return b.String()
 }
 
@@ -422,7 +449,16 @@ func buildCommandDetailText(prefix string, cmd command.Command) string {
 		}
 		fmt.Fprintf(&b, "> *Aliases:* %s\n", strings.Join(aliases, ", "))
 	}
-	fmt.Fprintf(&b, "> *Guide:* %s\n", strings.TrimSpace(cmd.Description))
-	b.WriteString("\n`■ SONICOS · COMMAND GUIDE`")
+	fmt.Fprintf(&b, "> *Guide:* %s\n", strings.ReplaceAll(strings.TrimSpace(cmd.Description), "!", prefix))
 	return b.String()
+}
+
+func groupCardTheme(ctx context.Context, msg command.Message) string {
+	themeMode := "dark"
+	if msg.Group && msg.ModerationStore != nil {
+		if cfg, err := msg.ModerationStore.GetGroupConfig(ctx, msg.Chat); err == nil && cfg.WelcomeTheme != "" {
+			themeMode = cfg.WelcomeTheme
+		}
+	}
+	return themeMode
 }

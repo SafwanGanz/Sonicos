@@ -34,7 +34,7 @@ func (q *Queue) Recover(ctx context.Context, limit int) ([]Job, error) {
 	if _, err := q.db.ExecContext(ctx, q.rebind(fmt.Sprintf(`
 UPDATE %s SET status = 'pending', locked_at = NULL, available_at = ?, updated_at = ?
 WHERE status = 'processing' AND locked_at IS NOT NULL AND locked_at < ?`, tableName)),
-		now.UnixMilli(), now.UnixMilli(), now.Add(-StuckAfter).UnixMilli()); err != nil {
+		now.UnixMilli(), now.UnixMilli(), now.Add(-q.lease).UnixMilli()); err != nil {
 		return nil, fmt.Errorf("reset stuck message jobs: %w", err)
 	}
 	if limit <= 0 {

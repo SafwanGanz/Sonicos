@@ -150,14 +150,20 @@ func (s *YouTubeService) tryYTDLP(ctx context.Context, urlStr string) ([]Downloa
 	}
 	defer os.RemoveAll(tmpDir)
 
-	cmd := exec.CommandContext(ctx, "yt-dlp",
+	ytArgs := []string{
 		"-f", "bestvideo+bestaudio/best",
 		"--no-playlist",
 		"--no-warnings",
 		"--ignore-errors",
 		"-J",
-		urlStr,
-	)
+	}
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_FORCE_IPV4"))) {
+	case "0", "false", "no", "off":
+	default:
+		ytArgs = append(ytArgs, "--force-ipv4")
+	}
+	ytArgs = append(ytArgs, urlStr)
+	cmd := exec.CommandContext(ctx, "yt-dlp", ytArgs...)
 	cmd.Dir = tmpDir
 
 	output, err := cmd.Output()

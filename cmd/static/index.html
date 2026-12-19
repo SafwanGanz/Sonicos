@@ -1,22 +1,17 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>Sonicos Console</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" defer></script>
+<script>
+try {
+  if (localStorage.getItem('sonicos.theme') === 'light') document.documentElement.dataset.theme = 'light';
+} catch {}
+</script>
 <style>
-:root{
-  --bg:#0e0e0e;--panel:#141414;--panel2:#1a1a1a;--line:#262626;--line2:#333;
-  --text:#f1efea;--muted:#8b8b86;--dim:#5c5c58;
-  --accent:#ff4a1c;--accent-ink:#0e0e0e;--ok:#4fd18b;--warn:#f2b441;--err:#ff5d5d;
-  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --sans:"Inter Tight",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-}
+
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
@@ -54,8 +49,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
 .btn.ghost{background:transparent;color:var(--text);border-color:var(--line2)}
 .btn.ghost:hover{border-color:var(--text);filter:none}
-.btn.danger{background:transparent;color:var(--err);border-color:#5a2a2a}
-.btn.danger:hover{background:#2a1313;filter:none}
+.btn.danger{background:transparent;color:var(--err);border-color:var(--err)}
+.btn.danger:hover{background:color-mix(in srgb,var(--err) 12%,var(--panel));filter:none}
 .btn.sm{padding:7px 10px;font-size:11px}
 .btn.plus{padding:11px 14px;margin-left:6px}
 .btn-group{display:inline-flex}
@@ -85,15 +80,15 @@ button,input,select,textarea{font:inherit;color:inherit}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .field label,.lbl{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
 .field .hint{font-size:13px;color:var(--dim);margin-top:6px}
-input[type=text],input[type=password],input[type=tel],input[type=search],input[type=url],input[type=number],select,textarea{width:100%;background:#0b0b0b;border:1px solid var(--line2);padding:11px 12px;border-radius:0;transition:border-color .15s}
-input:hover,select:hover,textarea:hover{border-color:#4a4a4a}
+input[type=text],input[type=password],input[type=tel],input[type=search],input[type=url],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line2);padding:11px 12px;border-radius:0;transition:border-color .15s}
+input:hover,select:hover,textarea:hover{border-color:var(--muted)}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
 textarea{min-height:92px;resize:vertical}
 select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 18px) 55%,calc(100% - 13px) 55%;background-size:5px 5px;background-repeat:no-repeat;padding-right:34px}
 input[type=range]{accent-color:var(--accent);padding:0;border:0;background:none}
 .sw{position:relative;display:inline-block;width:40px;height:22px;flex:none}
 .sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
-.sw span{position:absolute;inset:0;border:1px solid var(--line2);background:#0b0b0b;transition:.15s}
+.sw span{position:absolute;inset:0;border:1px solid var(--line2);background:var(--bg);transition:.15s}
 .sw span::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;background:var(--dim);transition:.15s}
 .sw input:checked+span{border-color:var(--accent)}
 .sw input:checked+span::after{left:21px;background:var(--accent)}
@@ -120,28 +115,28 @@ table{width:100%;border-collapse:collapse;min-width:560px}
 th{font-family:var(--mono);font-weight:400;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:left;padding:12px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
 td{padding:13px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr:last-child td{border-bottom:0}
-tbody tr:hover{background:#171717}
+tbody tr:hover{background:var(--panel2)}
 td.r,th.r{text-align:right}
 .pager{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 4px 0;font-family:var(--mono);font-size:12px;color:var(--muted)}
 .tag{display:inline-block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--line2);padding:2px 7px;color:var(--muted)}
 .tag.acc{border-color:var(--accent);color:var(--accent)}
-.tag.ok{border-color:#235a3d;color:var(--ok)}.tag.warn{border-color:#5a4a1d;color:var(--warn)}.tag.err{border-color:#5a2a2a;color:var(--err)}
+.tag.ok{border-color:var(--ok);color:var(--ok)}.tag.warn{border-color:var(--warn);color:var(--warn)}.tag.err{border-color:var(--err);color:var(--err)}
 .conf{display:inline-block;width:72px;height:6px;background:var(--line);vertical-align:middle;margin-right:8px}
 .conf i{display:block;height:100%;background:var(--accent)}
 .sev{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
 
 /* states */
-.sk{height:14px;margin:12px 0;background:linear-gradient(90deg,#1a1a1a 25%,#242424 50%,#1a1a1a 75%);background-size:200% 100%;animation:sh 1.4s linear infinite}
+.sk{height:14px;margin:12px 0;background:linear-gradient(90deg,var(--panel) 25%,var(--panel2) 50%,var(--panel) 75%);background-size:200% 100%;animation:sh 1.4s linear infinite}
 .sk.tile-sk{height:84px;margin:0}
 @keyframes sh{to{background-position:-200% 0}}
 .empty,.errbox{padding:44px 20px;text-align:center;color:var(--muted);border:1px dashed var(--line2)}
 .empty b,.errbox b{display:block;color:var(--text);font-weight:500;font-size:16px;margin-bottom:6px}
-.errbox{border-color:#5a2a2a}.errbox b{color:var(--err)}
+.errbox{border-color:var(--err)}.errbox b{color:var(--err)}
 .errbox .btn{margin-top:14px}
 .banner{display:flex;gap:12px;align-items:center;padding:14px 18px;border:1px solid var(--line2);background:var(--panel);margin-bottom:20px}
-.banner.ok{border-color:#235a3d}.banner.warn{border-color:#5a4a1d}.banner.err{border-color:#5a2a2a}
-.offline{position:sticky;top:0;z-index:50;background:#2a1313;border-bottom:1px solid #5a2a2a;color:#ffb4b4;padding:10px 20px;font-family:var(--mono);font-size:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.offline button{background:none;border:0;color:#fff;text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+.banner.ok{border-color:var(--ok)}.banner.warn{border-color:var(--warn)}.banner.err{border-color:var(--err)}
+.offline{position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--err) 12%,var(--panel));border-bottom:1px solid var(--err);color:var(--err);padding:10px 20px;font-family:var(--mono);font-size:12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.offline button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:0}
 
 /* connection */
 .link-grid{display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);gap:24px;align-items:start}
@@ -152,12 +147,12 @@ td.r,th.r{text-align:right}
 .qr-box svg{width:100%;height:auto;display:block}
 .qr-box img{width:100%;height:auto;display:block;image-rendering:pixelated}
 .qr-wait{background:var(--panel2);color:var(--muted);text-align:center;padding:24px;font-size:14px}
-.qr-over{position:absolute;inset:0;background:rgba(14,14,14,.92);color:var(--text);display:grid;place-items:center;text-align:center;padding:20px;gap:12px;align-content:center}
+.qr-over{position:absolute;inset:0;background:color-mix(in srgb,var(--bg) 93%,transparent);color:var(--text);display:grid;place-items:center;text-align:center;padding:20px;gap:12px;align-content:center}
 .steps{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:14px}
 .steps li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;gap:12px;color:var(--muted)}
 .steps li::before{content:counter(s,decimal-leading-zero);font-family:var(--mono);font-size:12px;color:var(--accent);padding-top:2px}
 .steps li b{color:var(--text);font-weight:500}
-.code{font-family:var(--mono);font-weight:500;font-size:clamp(30px,6vw,46px);letter-spacing:.14em;color:var(--accent);background:#0b0b0b;border:1px solid var(--line2);padding:18px 22px;display:inline-block;user-select:all}
+.code{font-family:var(--mono);font-weight:500;font-size:clamp(30px,6vw,46px);letter-spacing:.14em;color:var(--accent);background:var(--bg);border:1px solid var(--line2);padding:18px 22px;display:inline-block;user-select:all}
 .phone-row{display:grid;grid-template-columns:minmax(140px,180px) minmax(0,1fr);gap:10px}
 .phone-row>*{min-width:0}
 
@@ -201,6 +196,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="console.css">
 </head>
 <body>
 
@@ -215,7 +211,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
 <div id="app" class="app" hidden>
   <aside class="side" id="side">
     <div class="brand">
-      <div class="logo"><i></i>SONICOS</div>
+      <div class="logo"><i></i>Sonicos</div>
       <button class="menu-btn" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav">MENU ≡</button>
     </div>
     <nav class="nav" id="nav" aria-label="Main"></nav>
@@ -226,7 +222,7 @@ dialog::backdrop{background:rgba(0,0,0,.72)}
       <button class="btn ghost sm" id="signout" type="button">Sign out</button>
     </div>
   </aside>
-  <section class="main"><div id="view" aria-live="polite"></div></section>
+  <section class="main"><div class="topbar"><span id="crumb"></span><div class="actions"><button type="button" id="theme" aria-label="Toggle light and dark theme">Theme</button><span id="preview-label" hidden>Local demo</span><a href="#connection" id="socket"></a><a href="#settings" id="avatar" aria-label="Account settings">S</a></div></div><div id="view" aria-live="polite"></div></section>
 </div>
 
 <dialog id="dlg"><form method="dialog" class="dlg-b">
@@ -282,6 +278,15 @@ const phoneOf = j=>{ const p=String(j||'').split('@')[0].split(':')[0]; return p
 const debounce=(fn,ms=300)=>{let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
 
 const ICON = {
+ studio:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 5 6"/>',
+ community:'<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5M12 14v6m-5 1h10"/>',
+ automations:'<path d="M14 2 4 14h7l-1 8 10-12h-7z"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+ message:'<path d="M21 11a9 9 0 0 1-9 9 11 11 0 0 1-4-.8L3 21l1.5-5A9 9 0 1 1 21 11z"/><path d="M8 11h8m-8 4h5"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ next:'<path d="m9 5 7 7-7 7"/>',
+ edit:'<path d="m3 21 5-1L21 7l-4-4L4 16zM14 6l4 4"/>',
+
   overview:'<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>',
   connection:'<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
   settings:'<path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -306,7 +311,7 @@ function pager(total,page,size){
   return `<div class="pager"><span>${total?(page-1)*size+1:0}–${Math.min(total,page*size)} of ${fmtNum(total)}</span><span><button class="btn ghost sm" data-pg="${page-1}" ${page<=1?'disabled':''}>Prev</button> <button class="btn ghost sm" data-pg="${page+1}" ${page>=pages?'disabled':''}>Next</button></span></div>`;
 }
 function toast(msg,kind=''){
-  const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; $('#toasts').append(t);
+  const t=document.createElement('div'); t.className='toast '+kind; t.textContent=msg; if(kind==='ok') $$('#toasts .ok').forEach(el=>el.remove()); $('#toasts').append(t);
   setTimeout(()=>t.remove(),kind==='err'?7000:3800);
 }
 function confirmDialog({title,body,confirmText='Confirm',danger=false}){
@@ -385,7 +390,9 @@ function applyStatus(raw){
   const labels={connected:['ok','Connected'],connecting:['warn','Connecting'],qr:['warn','Awaiting QR scan'],pairing:['warn','Awaiting pairing'],disconnected:['err','Disconnected']};
   const [cls,txt]=labels[s.state]||['','Unknown'];
   $('#wa-dot').className='dot '+cls; $('#wa-txt').textContent='WhatsApp: '+txt;
-  bus.emit('status',s); return s;
+  $('#socket').innerHTML='<span class="dot '+cls+'"></span>'+esc(txt);
+ $('#avatar').textContent=(s.account?.name||'S')[0].toUpperCase();
+ bus.emit('status',s); return s;
 }
 function connectedSeconds(s){
   if(s.since){ const d=Date.parse(s.since); if(!isNaN(d)) return (Date.now()-d)/1000; }
@@ -430,7 +437,7 @@ function showScreen(html,wide=false){
 }
 function showSetup(msg=''){
   stopLive();
-  const s=showScreen(`<div class="logo"><i></i>SONICOS</div><h1>Connect to your bot.</h1><p>Enter the public URL of your Go bot backend (for example your Railway domain). Only the URL is saved in this browser. No passwords or tokens are stored.</p>
+  const s=showScreen(`<div class="logo"><i></i>Sonicos</div><h1>Connect to your bot.</h1><p>Enter the public URL of your Go bot backend (for example your Railway domain). Only the URL is saved in this browser. No passwords or tokens are stored.</p>
   <form class="form" id="f-setup"><div class="field"><label for="u">Backend URL</label><input id="u" type="url" required placeholder="https://your-bot.up.railway.app" value="${esc(state.base)}" autocomplete="url"></div>
   <div class="err-t" id="e">${esc(msg)}</div><div><span class="btn-group"><button class="btn" type="submit">Continue</button><span class="btn plus" aria-hidden="true">+</span></span></div></form>`);
   $('#f-setup',s).onsubmit=async ev=>{
@@ -442,7 +449,7 @@ function showSetup(msg=''){
 }
 function showLogin(msg=''){
   stopLive();
-  const s=showScreen(`<div class="logo"><i></i>SONICOS</div><h1>Sign in.</h1><p>Authenticate with the dashboard password configured on your bot.</p>
+  const s=showScreen(`<div class="logo"><i></i>Sonicos</div><h1>Sign in.</h1><p>Authenticate with the dashboard password configured on your bot.</p>
   <form class="form" id="f-login"><div class="field"><label for="pw">Password</label><input id="pw" type="password" required autocomplete="current-password" autofocus></div>
   <div class="err-t" id="e" role="alert">${esc(msg)}</div>
   <div class="actions"><span class="btn-group"><button class="btn" type="submit">Sign in</button><span class="btn plus" aria-hidden="true">+</span></span><button class="btn ghost" type="button" id="chg">Change backend</button></div></form>
@@ -454,11 +461,11 @@ function showLogin(msg=''){
     catch(e){ $('#e',s).textContent=e.status===401?'Incorrect password.':e.message; b.disabled=false; $('#pw',s).select(); }
   };
 }
-function onUnauthorized(){ if(!$('#app').hidden) showLogin('Your session expired. Please sign in again.'); }
+function onUnauthorized(){ if($('#modal').open) $('#modal').close(); if(!$('#app').hidden) showLogin('Your session expired. Please sign in again.'); }
 
 function showOnboard(){
   stopLive();
-  const s=showScreen(`<div class="logo"><i></i>SONICOS</div><h1>Connect WhatsApp.</h1><p>Link your bot to a WhatsApp account via QR code scan or phone number pairing. You can also skip this and connect later from the Connection page.</p>
+  const s=showScreen(`<div class="logo"><i></i>Sonicos</div><h1>Connect WhatsApp.</h1><p>Link your bot to a WhatsApp account via QR code scan or phone number pairing. You can also skip this and connect later from the Connection page.</p>
   <div class="banner warn" id="onb-banner"><span class="dot warn"></span><span>Waiting for WhatsApp pairing…</span></div>
   <div class="link-grid" id="onb-grid">
     <div class="card link-card" id="onb-qr"></div>
@@ -508,23 +515,24 @@ function showOnboard(){
 }
 
 /* ---------- shell + router ---------- */
-const NAV=[['overview','Overview'],['connection','Connection'],['settings','Settings'],['commands','Commands'],['groups','Groups'],['moderation','Moderation'],['users','Users'],['logs','Activity']];
+const NAV=[['overview','Overview'],['automations','Automations'],['studio','Media studio'],['community','Community'],['groups','Groups'],['commands','Commands'],['moderation','Moderation'],['users','Users'],['logs','Activity'],['connection','Connection'],['settings','Settings']];
 function showApp(){
   clearScreenCleanup();
   const sc=$('#screen'); sc.hidden=true; sc.innerHTML='';
   $('#app').hidden=false;
-  $('#nav').innerHTML=NAV.map(([k,l])=>`<a href="#${k}" data-k="${k}">${ico(k==='logs'?'logs':k)}<span>${l}</span></a>`).join('');
-  $('#api-host').textContent=MOCK?'DEMO MODE · generated data':state.base.replace(/^https?:\/\//,'');
+  $('#nav').innerHTML=NAV.map(([k,l],i)=>`${i===0?'<small>Workspace</small>':k==='logs'?'<small>System</small>':''}<a href="#${k}" data-k="${k}">${ico(k==='logs'?'logs':k)}<span>${l}</span></a>`).join('');
+  $('#preview-label').hidden=!MOCK; $('#api-host').textContent=MOCK?'DEMO MODE · generated data':state.base.replace(/^https?:\/\//,'');
   startLive(); route();
 }
 async function route(){
   if($('#app').hidden) return;
+  if($('#modal').open) $('#modal').close();
   if(cleanup){ try{cleanup()}catch{} cleanup=null; }
-  let k=(location.hash||'#overview').slice(1); if(!views[k]) k='overview';
+  let k=(location.hash||'#overview').slice(1); if(!Object.hasOwn(views,k)) k='overview';
   $$('#nav a').forEach(a=>{ const on=a.dataset.k===k; a.classList.toggle('on',on); on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'); });
-  $('#side').classList.remove('open'); $('#menu-btn').setAttribute('aria-expanded','false');
+  $('#crumb').textContent=NAV.find(([id])=>id===k)?.[1]||'Overview'; $('#side').classList.remove('open'); $('#menu-btn').setAttribute('aria-expanded','false');
   const root=$('#view'); root.innerHTML=''; window.scrollTo(0,0);
-  const my=cleanup=null; let c;
+  cleanup=null; let c;
   try{ c=await views[k](root); }catch(e){ console.error(e); root.innerHTML=head('Error','Something broke')+`<div class="errbox"><b>View failed to render</b>${esc(e.message)}</div>`; }
   if(typeof c==='function'){ if(location.hash.slice(1)===k||(!location.hash&&k==='overview')) cleanup=c; else c(); }
 }
@@ -535,46 +543,6 @@ window.addEventListener('hashchange',route);
    ===================================================================== */
 const views={};
 
-/* ---- Overview ---- */
-views.overview=async root=>{
-  root.innerHTML=head('Overview','Bot status','Live state of your WhatsApp bot.')+
-    `<div class="grid stats" id="ov-stats">${skelTiles(7)}</div>
-     <div class="cols"><div class="card" id="ov-acct">${skel(3)}</div><div class="card" id="ov-health">${skel(3)}</div></div>
-     <div class="card"><div class="card-h"><span>Recent activity</span><a class="lnk" href="#logs">View all</a></div><div id="ov-act">${skel(4)}</div></div>`;
-  let tick;
-  const tile=(l,v,cls='')=>`<div class="tile"><div class="eyebrow">${l}</div><div class="v ${cls}">${v}</div></div>`;
-  function paint(s){
-    const col={connected:'var(--ok)',disconnected:'var(--err)'}[s.state]||'var(--warn)';
-    const label={connected:'Connected',connecting:'Connecting',qr:'Awaiting scan',pairing:'Awaiting code',disconnected:'Disconnected'}[s.state]||s.state;
-    $('#ov-stats').innerHTML=
-      tile('Bot status',`<span style="color:${col}">${esc(label)}</span>`,'sm')+
-      tile('Uptime',`<span id="ov-up">${s.connected?fmtDur(connectedSeconds(s)):'—'}</span>`,'sm')+
-      tile('Messages',fmtNum(s.stats.messages))+tile('Active groups',fmtNum(s.stats.groups))+
-      tile('Total users',fmtNum(s.stats.users))+tile('Moderation events',fmtNum(s.stats.moderation))+tile('Total warnings',fmtNum(s.stats.warnings));
-    const a=s.account;
-    $('#ov-acct').innerHTML=`<div class="card-h"><span>WhatsApp account</span><a class="lnk" href="#connection">${s.connected?'Manage':'Connect'}</a></div>`+
-      (a?`<dl class="kv"><dt>Phone</dt><dd class="mono">${esc(a.phone||'—')}</dd><dt>Name</dt><dd>${esc(a.name||'—')}</dd><dt>Session</dt><dd>${s.connected?'<span class="tag ok">Active</span>':'<span class="tag err">Offline</span>'}</dd>${s.version?`<dt>Bot version</dt><dd class="mono">${esc(s.version)}</dd>`:''}</dl>`
-        :empty('No account linked','Link a WhatsApp account from the Connection page.'));
-    $('#ov-health').innerHTML=`<div class="card-h"><span>Service health</span>${s.maintenance?'<span class="tag warn">Maintenance mode</span>':''}</div>`+
-      (s.health.length?s.health.map(h=>`<div class="toggle-row"><div><b>${esc(h.name)}</b>${h.detail?`<small>${esc(h.detail)}</small>`:''}</div><span class="chip"><span class="dot ${h.status==='ok'?'ok':h.status==='degraded'?'warn':'err'}"></span><span class="mono" style="font-size:11px;text-transform:uppercase">${esc(h.status)}</span></span></div>`).join('')
-        :empty('No health data','The backend did not report any service checks.'));
-  }
-  async function loadStatus(){
-    try{ paint(await refreshStatus()); }
-    catch(e){ errBox($('#ov-stats'),e,loadStatus); $('#ov-acct').innerHTML=$('#ov-health').innerHTML=''; }
-  }
-  async function loadAct(){
-    const el=$('#ov-act'); if(!el) return;
-    try{
-      const rows=items(await api(`${EP.logs}?page=1&page_size=8`));
-      el.innerHTML=rows.length?rows.map(r=>`<div class="toggle-row"><div><span class="sev"><span class="dot ${sevDot(r.level)}"></span>${esc(r.level||'info')}</span> <span class="tag">${esc(r.type||'event')}</span><div style="margin-top:6px">${esc(r.message)}</div></div><span class="mono muted" style="font-size:11px;white-space:nowrap">${esc(fmtTime(r.ts))}</span></div>`).join(''):empty('No activity yet','Events will appear here as the bot runs.');
-    }catch(e){ errBox(el,e,loadAct); }
-  }
-  loadStatus(); loadAct();
-  const off=[bus.on('status',s=>{ if($('#ov-stats')&&state.status) paint(s); }),bus.on('activity',debounce(loadAct,500))];
-  tick=setInterval(()=>{ const s=state.status,el=$('#ov-up'); if(s&&s.connected&&el) el.textContent=fmtDur(connectedSeconds(s)); },1000);
-  return ()=>{ off.forEach(f=>f()); clearInterval(tick); };
-};
 const sevDot=l=>({error:'err',critical:'err',warn:'warn',warning:'warn',info:'acc'}[String(l).toLowerCase()]||'');
 
 /* ---- Connection ---- */
@@ -601,7 +569,7 @@ function drawQR(el){
   const box=el?$('#qrbox',el):$('#qrbox'); if(!box||!qr) return;
   if(qr.image){ box.innerHTML=`<img alt="WhatsApp pairing QR code" src="${esc(qr.image)}">`; return; }
   if(typeof window.qrcode!=='function'&&MOCK){ box.innerHTML=mockQRSvg(qr.code); return; }
-  if(typeof window.qrcode!=='function'){ box.innerHTML='<div class="qr-wait">The QR renderer could not load (CDN blocked?). Reload the page or allow cdnjs.cloudflare.com.</div>'; return; }
+  if(typeof window.qrcode!=='function'){ box.innerHTML='<div class="qr-wait">The QR renderer could not load (missing QR image). Refresh the pairing code.</div>'; return; }
   try{ const q=window.qrcode(0,'M'); q.addData(qr.code); q.make(); box.innerHTML=q.createSvgTag(6,0); const sv=$('svg',box); sv.setAttribute('role','img'); sv.setAttribute('aria-label','WhatsApp pairing QR code'); }
   catch{ box.innerHTML='<div class="qr-wait">Could not render this QR payload.</div>'; }
 }
@@ -715,6 +683,7 @@ views.settings=async root=>{
   async function loadDisabled(){
     let d; try{ d=await api(EP.disabledChats); }catch(e){ errBox(disEl,e,loadDisabled); return; }
     const rows=items(d);
+    if(!disEl.isConnected) return;
     disEl.innerHTML=`<div class="card-h"><span>Disabled Groups & DMs (${rows.length})</span></div>
       <form class="actions" id="f-dis" style="margin-bottom:16px">
         <input id="dis-in" type="text" placeholder="Phone number (e.g. 919876543210) or group JID" aria-label="Chat to disable" style="flex:1;min-width:220px">
@@ -738,6 +707,7 @@ views.settings=async root=>{
   }
   async function load(){
     let s; try{ s=await api(EP.settings); }catch(e){ errBox(el,e,load); return; }
+    if(!el.isConnected) return;
     s=s||{}; let tzs=['UTC']; try{ tzs=Intl.supportedValuesOf('timeZone'); }catch{}
     if(s.timezone&&!tzs.includes(s.timezone)) tzs=[s.timezone,...tzs];
     const langs=[['en','English'],['hi','हिन्दी'],['ml','മലയാളം'],['ta','தமிழ்'],['ar','العربية'],['es','Español'],['pt','Português'],['id','Bahasa Indonesia'],['fr','Français'],['ru','Русский']];
@@ -827,6 +797,7 @@ views.commands=async root=>{
       const [st,list]=await Promise.all([api(EP.settings).catch(()=>null),api(EP.commands)]);
       prefix=(st&&st.prefix)||''; cmds=items(list).map(c=>typeof c==='string'?{name:c}:c);
     }catch(e){ errBox($('#cm-list'),e,load); $('#cm-prefix').innerHTML=''; return; }
+    if(!$('#cm-prefix')) return;
     $('#cm-prefix').innerHTML=`<div class="card-h"><span>Command prefix</span></div><form class="actions" id="f-px"><input id="px" type="text" maxlength="3" value="${esc(prefix)}" aria-label="Command prefix" placeholder="none" style="width:90px;font-family:var(--mono)"><button class="btn" type="submit">Save prefix</button><span class="muted" style="font-size:13px">Applied immediately. Leave empty to disable prefix.</span></form>`;
     $('#f-px').onsubmit=async ev=>{
       ev.preventDefault(); const v=$('#px').value.trim(); if(v && !/^\S{1,3}$/.test(v)){ toast('Prefix must be 1–3 characters with no spaces (or empty for none).','err'); return; }
@@ -932,7 +903,7 @@ views.groups=async root=>{
   }
   async function load(){
     try{ groups=items(await api(EP.groups)).map(g2); }catch(e){ errBox($('#g-list'),e,load); return; }
-    paint();
+    if($('#g-list')) paint();
   }
   $('#g-q').oninput=debounce(e=>{ q=e.target.value.trim().toLowerCase(); paint(); },150);
   $('#g-list').onchange=e=>{ const t=e.target; if(t.dataset.f) patch(t.dataset.id,{[t.dataset.f]:t.checked}); };
@@ -945,12 +916,13 @@ views.moderation=async root=>{
   root.innerHTML=head('Safety','Media moderation','Match shared media against enrolled references and apply warnings.')+
     `<div class="tabs" role="tablist" id="m-tabs">${[['settings','Settings'],['enrolled','Enrolled media'],['matches','Detections'],['history','History']].map(([k,l])=>`<button role="tab" data-t="${k}">${l}</button>`).join('')}</div><div id="m-body"></div>`;
   let tab='settings', page=1; const SIZE=20;
-  const body=()=>$('#m-body');
+  const panel=$('#m-body'), body=()=>panel;
   const tabs=()=>$$('#m-tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===tab));
   const MT={image:'Image',sticker:'Sticker',video:'Video',audio:'Audio',voice:'Voice note',ptt:'Voice note'};
   async function tSettings(){
     body().innerHTML=`<div class="card">${skel(6)}</div>`; let s;
-    try{ s=await api(EP.modSettings); }catch(e){ errBox(body(),e,tSettings); return; }
+    try{ s=await api(EP.modSettings); }catch(e){ if(panel.isConnected && tab==='settings') errBox(body(),e,tSettings); return; }
+    if(!(panel.isConnected && tab==='settings')) return;
     s=s||{}; const hi=pct(s.high_confidence??0.9), lo=pct(s.possible_confidence??0.6);
     body().innerHTML=`<div class="card"><form class="form" id="f-m" novalidate>
       <div><div class="toggle-row"><div><b>Moderation enabled</b><small>Scan incoming media in groups where moderation is on.</small></div>${sw('m-en',s.enabled)}</div>
@@ -975,7 +947,8 @@ views.moderation=async root=>{
   }
   async function tEnrolled(){
     body().innerHTML=`<div class="card">${skel(5)}</div>`; let rows;
-    try{ rows=items(await api(EP.modEnrolled)); }catch(e){ errBox(body(),e,tEnrolled); return; }
+    try{ rows=items(await api(EP.modEnrolled)); }catch(e){ if(panel.isConnected && tab==='enrolled') errBox(body(),e,tEnrolled); return; }
+    if(!(panel.isConnected && tab==='enrolled')) return;
     body().innerHTML=rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Reference</th><th>Type</th><th>Enrolled</th><th>Enrolled by</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="mono" style="font-size:13px">${esc(r.label||r.id)}</td><td><span class="tag">${esc(MT[r.type]||r.type||'Media')}</span></td><td class="muted">${esc(fmtTime(r.enrolled_at||r.created_at))}</td><td>${esc(r.enrolled_by_name||maskId(r.enrolled_by))}</td><td class="r"><button class="btn danger sm" data-del="${esc(r.id)}">Remove</button></td></tr>`).join('')}</tbody></table></div>`
       :empty('Nothing enrolled','Enrolled references appear here once added through the bot.');
     body().onclick=async e=>{ const b=e.target.closest('[data-del]'); if(!b) return;
@@ -984,7 +957,8 @@ views.moderation=async root=>{
   }
   async function tMatches(){
     body().innerHTML=`<div class="card">${skel(5)}</div>`; let hi,po;
-    try{ [hi,po]=await Promise.all([api(`${EP.modMatches}?tier=high`).then(items),api(`${EP.modMatches}?tier=possible`).then(items)]); }catch(e){ errBox(body(),e,tMatches); return; }
+    try{ [hi,po]=await Promise.all([api(`${EP.modMatches}?tier=high`).then(items),api(`${EP.modMatches}?tier=possible`).then(items)]); }catch(e){ if(panel.isConnected && tab==='matches') errBox(body(),e,tMatches); return; }
+    if(!(panel.isConnected && tab==='matches')) return;
     const row=(r,review)=>`<tr><td class="muted">${esc(fmtTime(r.ts||r.detected_at))}</td><td>${esc(r.user_name||maskId(r.user))}</td><td>${esc(r.group_name||r.group||'—')}</td><td><span class="tag">${esc(MT[r.type]||r.type||'Media')}</span></td><td><span class="conf"><i style="width:${pct(r.confidence)}%"></i></span><span class="mono">${pct(r.confidence)}%</span></td><td>${r.status?`<span class="tag ${r.status==='dismissed'?'':'acc'}">${esc(r.status)}</span>`:''}</td>${review?`<td class="r" style="white-space:nowrap"><button class="btn sm" data-rv="confirm" data-id="${esc(r.id)}">Confirm</button> <button class="btn ghost sm" data-rv="dismiss" data-id="${esc(r.id)}">Dismiss</button></td>`:''}</tr>`;
     const tbl=(rows,review,msg)=>rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Detected</th><th>User</th><th>Group</th><th>Type</th><th>Confidence</th><th>Status</th>${review?'<th class="r">Review</th>':''}</tr></thead><tbody>${rows.map(r=>row(r,review)).join('')}</tbody></table></div>`:empty(msg);
     body().innerHTML=`<div class="card-h" style="margin-bottom:12px"><span>High-confidence matches</span><span>${hi.length}</span></div>${tbl(hi,false,'No high-confidence matches')}
@@ -995,7 +969,8 @@ views.moderation=async root=>{
   }
   async function tHistory(){
     body().innerHTML=`<div class="card">${skel(5)}</div>`; let d;
-    try{ d=await api(`${EP.modHistory}?page=${page}&page_size=${SIZE}`); }catch(e){ errBox(body(),e,tHistory); return; }
+    try{ d=await api(`${EP.modHistory}?page=${page}&page_size=${SIZE}`); }catch(e){ if(panel.isConnected && tab==='history') errBox(body(),e,tHistory); return; }
+    if(!(panel.isConnected && tab==='history')) return;
     const rows=items(d), total=totalOf(d,rows.length);
     body().innerHTML=rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Time</th><th>User</th><th>Group</th><th>Action</th><th>Details</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="muted" style="white-space:nowrap">${esc(fmtTime(r.ts))}</td><td>${esc(r.user_name||maskId(r.user))}</td><td>${esc(r.group_name||r.group||'—')}</td><td><span class="tag ${r.dry_run?'':'acc'}">${esc(r.action)}${r.dry_run?' · dry run':''}</span></td><td class="muted">${esc(r.detail||'')}</td></tr>`).join('')}</tbody></table></div>${pager(total,page,SIZE)}`:empty('No moderation history','Actions taken by the moderation system will be listed here.');
     body().onclick=e=>{ const b=e.target.closest('[data-pg]'); if(b&&!b.disabled){ page=+b.dataset.pg; tHistory(); } };
@@ -1012,7 +987,7 @@ views.users=async root=>{
     `<div class="toolbar"><input type="search" id="u-q" placeholder="Search by name" aria-label="Search users"><select id="u-g" aria-label="Filter by group"><option value="">All groups</option></select></div><div id="u-list">${skel(5)}</div>`;
   let page=1; const SIZE=25;
   async function load(){
-    const el=$('#u-list'); el.innerHTML=skel(5);
+    const el=$('#u-list'); if(!el) return; el.innerHTML=skel(5);
     const q=$('#u-q').value.trim(), g=$('#u-g').value; let d;
     try{ d=await api(`${EP.users}?page=${page}&page_size=${SIZE}${q?`&q=${enc(q)}`:''}${g?`&group=${enc(g)}`:''}`); }catch(e){ errBox(el,e,load); return; }
     const rows=items(d), total=totalOf(d,rows.length);
@@ -1052,7 +1027,7 @@ views.logs=async root=>{
   $('#l-q').oninput=reset; $('#l-lv').onchange=reset; $('#l-ty').onchange=reset;
   $('#l-list').onclick=e=>{ const b=e.target.closest('[data-pg]'); if(b&&!b.disabled){ page=+b.dataset.pg; load(); window.scrollTo(0,0); } };
   load();
-  return bus.on('activity',debounce(()=>{ if(page===1&&!$('#l-q').value&&!$('#l-lv').value&&!$('#l-ty').value) load(); },800));
+  return bus.on('activity',debounce(()=>{ if($('#l-list')&&page===1&&!$('#l-q').value&&!$('#l-lv').value&&!$('#l-ty').value) load(); },800));
 };
 
 /* =====================================================================
@@ -1137,6 +1112,7 @@ async function mockApi(path,method='GET',body){
   const bad=(m,s=400)=>{ throw new ApiError(m,s); };
   const tail=pre=>decodeURIComponent(p.slice(pre.length));
   const c=M.conn, post=method==='POST';
+  if(p==="/automations"||p==="/traffic") return demoConsole(p,method,body);
   if(p===EP.me) return {authenticated:true};
   if(p===EP.login||p===EP.logout) return {ok:true};
   if(p===EP.status) return mockStatus();
@@ -1180,7 +1156,11 @@ async function mockApi(path,method='GET',body){
     if('enabled' in body) cm.enabled=!!body.enabled; if(body.permission) cm.permission=body.permission;
     mockLog('info','config',`Command ${cm.name} updated`); return {...cm};
   }
-  if(p===EP.groups) return M.groups.map(({admins,disabled_commands,welcome_message,...r})=>r);
+  if(p==='/community'){
+ const enabled=M.groups.findIndex(x=>x.id===g('group'))!==1;
+ return {enabled,players:enabled?['Meera Nair','Arjun Rao','Sara Khan','Omar Ali','Riya Das','Liam George'].map((name,i)=>({name,xp:1380-i*148,weekly:185-i*23,wins:30-i*5})):[]};
+ }
+ if(p===EP.groups) return M.groups.map(({admins,disabled_commands,welcome_message,...r})=>r);
   if(p.startsWith(EP.groups+'/')){
     const rest=tail(EP.groups+'/');
     if(rest.includes('/faq')){
@@ -1242,7 +1222,7 @@ async function boot(){
     else{ showOnboard(); }
   }catch(e){
     if(e.status===401) showLogin();
-    else if(e.status===503) showScreen(`<div class="logo"><i></i>SONICOS</div><h1>Dashboard disabled.</h1><p>${esc(e.message||'Set DASHBOARD_PASSWORD in your environment variables and restart the bot.')}</p>`);
+    else if(e.status===503) showScreen(`<div class="logo"><i></i>Sonicos</div><h1>Dashboard disabled.</h1><p>${esc(e.message||'Set DASHBOARD_PASSWORD in your environment variables and restart the bot.')}</p>`);
     else showSetup(e.status===0?'Cannot reach that URL. Check that the bot is running and allows this origin (CORS).':e.message);
   }
 }
@@ -1250,12 +1230,9 @@ $('#menu-btn').onclick=()=>{ const o=$('#side').classList.toggle('open'); $('#me
 $('#signout').onclick=async()=>{ if(MOCK){ toast('Demo mode: sign-out is disabled'); return; } try{ await api(EP.logout,{method:'POST'}); }catch{} showLogin(); };
 $('#off-retry').onclick=()=>{ refreshStatus().catch(()=>{}); };
 $('#off-url').onclick=()=>showSetup();
-boot();
 </script>
-
-<footer class="side-foot" style="margin-top:auto;padding-top:24px;border-top:1px solid var(--line2);">
-  <a href="https://github.com/SafwanGanz" target="_blank" rel="noopener noreferrer" class="lnk ul">built with ❤️ by SafwanGanz</a>
-</footer>
+<script src="console.js"></script>
+<script>boot();</script>
 
 </body>
 </html>

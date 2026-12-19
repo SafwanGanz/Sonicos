@@ -126,3 +126,15 @@ func proxyArgs(mediaURL string) []string {
 	}
 	return nil
 }
+
+// networkArgs forces IPv4 for yt-dlp and gallery-dl by default so downloads
+// don't fail with ENETUNREACH on hosts without a global IPv6 route.
+// Set MEDIA_FORCE_IPV4=false to allow IPv6.
+func networkArgs() []string {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("MEDIA_FORCE_IPV4"))) {
+	case "0", "false", "no", "off":
+		return nil
+	default:
+		return []string{"--force-ipv4"}
+	}
+}

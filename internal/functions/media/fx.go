@@ -36,11 +36,20 @@ func ApplyFX(ctx context.Context, input []byte, inputKind, preset string, args [
 		return FXResult{}, err
 	}
 
-	info, _ := Probe(ctx, inPath)
+	info, err := Probe(ctx, inPath)
+	if err != nil {
+		return FXResult{}, fmt.Errorf("could not read media; check the file and FFprobe installation")
+	}
+	if int64(info.Width)*int64(info.Height) > 24000000 {
+		return FXResult{}, fmt.Errorf("image or video exceeds 24 megapixels")
+	}
 	isVideo := info.HasVideo && (info.Duration > 0 || inputKind == "video")
 	isAudioOnly := !isVideo && (info.HasAudio || inputKind == "audio")
 	isImage := inputKind == "image" || inputKind == "sticker" || (info.HasVideo && !info.HasAudio && info.Duration == 0)
 
+	if strings.EqualFold(strings.TrimSpace(preset), "speed") && len(args) == 0 {
+		preset = "fast"
+	}
 	switch strings.ToLower(strings.TrimSpace(preset)) {
 	case "bass", "bassboost":
 		if !info.HasAudio && !isAudioOnly {
@@ -76,7 +85,7 @@ func ApplyFX(ctx context.Context, input []byte, inputKind, preset string, args [
 		}
 		return readFXFile(outPath, "audio", "audio/mpeg", "sonicos-slow.mp3")
 
-	case "nightcore", "fast", "speed":
+	case "nightcore", "fast":
 		if !info.HasAudio && !isAudioOnly {
 			return FXResult{}, fmt.Errorf("fast/nightcore effect requires audio or video with sound")
 		}
@@ -194,7 +203,7 @@ func ApplyFX(ctx context.Context, input []byte, inputKind, preset string, args [
 		return applyVisualFilter(ctx, tmpDir, inPath, isVideo, vf, "flip")
 
 	default:
-		return FXResult{}, fmt.Errorf("unknown fx preset %q", preset)
+		return advancedFX(ctx, tmpDir, inPath, inputKind, strings.ToLower(strings.TrimSpace(preset)), args, info)
 	}
 }
 
@@ -268,6 +277,9 @@ func applyVisualFilter(ctx context.Context, tmpDir, inPath string, isVideo bool,
 }
 
 func readFXFile(path, kind, mime, name string) (FXResult, error) {
+	if st, err := os.Stat(path); err != nil || st.Size() >= 50<<20 {
+		return FXResult{}, fmt.Errorf("no usable output under 50 MiB; try a shorter clip")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return FXResult{}, err

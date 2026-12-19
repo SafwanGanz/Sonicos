@@ -70,13 +70,13 @@ func diceCmd(ctx context.Context, _ command.Message, args []string, reply comman
 			if parts[0] != "" {
 				parsedC, err := strconv.Atoi(parts[0])
 				if err != nil || parsedC < 1 || parsedC > 10 {
-					return reply(ctx, command.Reply{Text: "Dice count must be 1–10 (e.g. `!dice 2d6`)."})
+					return reply(ctx, command.Reply{Text: "Dice count must be 1–10 (e.g. `" + botPrefix() + "dice 2d6`)."})
 				}
 				c = parsedC
 			}
 			parsedS, err := strconv.Atoi(parts[1])
 			if err != nil || parsedS < 2 || parsedS > 1000 {
-				return reply(ctx, command.Reply{Text: "Dice sides must be 2–1000 (e.g. `!dice 2d6`)."})
+				return reply(ctx, command.Reply{Text: "Dice sides must be 2–1000 (e.g. `" + botPrefix() + "dice 2d6`)."})
 			}
 			count = c
 			sides = parsedS

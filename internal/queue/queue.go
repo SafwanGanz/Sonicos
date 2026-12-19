@@ -18,6 +18,7 @@ type Queue struct {
 	db     *sql.DB
 	driver string
 	logger *slog.Logger
+	lease  time.Duration
 	now    func() time.Time
 }
 
@@ -29,7 +30,7 @@ func New(ctx context.Context, db *sql.DB, driver string, logger *slog.Logger) (*
 	if logger == nil {
 		logger = slog.Default()
 	}
-	q := &Queue{db: db, driver: driver, logger: logger, now: func() time.Time { return time.Now().UTC() }}
+	q := &Queue{lease: DefaultLease, db: db, driver: driver, logger: logger, now: func() time.Time { return time.Now().UTC() }}
 	if err := q.createTable(ctx); err != nil {
 		return nil, err
 	}
@@ -62,8 +63,12 @@ CREATE TABLE IF NOT EXISTS %s (
 	PRIMARY KEY (chat_jid, message_id)
 );
 CREATE INDEX IF NOT EXISTS idx_%s_dispatch ON %s (status, available_at);
-CREATE INDEX IF NOT EXISTS idx_%s_locked ON %s (status, locked_at);`,
+CREATE INDEX IF NOT EXISTS idx_%s_locked ON %s (status, locked_at);
+CREATE INDEX IF NOT EXISTS idx_%s_cleanup ON %s (status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_%s_traffic ON %s (is_from_me, created_at);`,
 		tableName, payloadType, DefaultMaxAttempts,
+		tableName, tableName,
+		tableName, tableName,
 		tableName, tableName,
 		tableName, tableName)
 	_, err := q.db.ExecContext(ctx, ddl)

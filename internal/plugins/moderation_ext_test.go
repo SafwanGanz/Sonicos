@@ -158,7 +158,7 @@ func TestExtendedShieldEnforcementModesAndWarnLimit(t *testing.T) {
 	mOK := memberBase
 	mOK.ID = "m1"
 	mOK.Text = "Watch https://youtube.com/watch?v=123"
-	_ = watchBannedStickers(ctx, mOK, replyFn)
+	_, _ = moderateGroup(ctx, mOK, replyFn)
 	if len(grp.revoked) != 0 {
 		t.Fatalf("expected allowed link not revoked, got %v", grp.revoked)
 	}
@@ -167,7 +167,7 @@ func TestExtendedShieldEnforcementModesAndWarnLimit(t *testing.T) {
 	mLink := memberBase
 	mLink.ID = "m2"
 	mLink.Text = "Visit https://spam.example.com"
-	_ = watchBannedStickers(ctx, mLink, replyFn)
+	_, _ = moderateGroup(ctx, mLink, replyFn)
 	if len(grp.revoked) != 1 || grp.revoked[0] != "m2" {
 		t.Fatalf("expected link revoked, got %v", grp.revoked)
 	}
@@ -179,7 +179,7 @@ func TestExtendedShieldEnforcementModesAndWarnLimit(t *testing.T) {
 	mStatus := memberBase
 	mStatus.ID = "m3"
 	mStatus.IsGroupStatus = true
-	_ = watchBannedStickers(ctx, mStatus, replyFn)
+	_, _ = moderateGroup(ctx, mStatus, replyFn)
 	if len(grp.revoked) != 2 || grp.revoked[1] != "m3" {
 		t.Fatalf("expected group status revoked, got %v", grp.revoked)
 	}
@@ -188,11 +188,11 @@ func TestExtendedShieldEnforcementModesAndWarnLimit(t *testing.T) {
 	mWord1 := memberBase
 	mWord1.ID = "m4"
 	mWord1.Text = "Here is a spoiler!"
-	_ = watchBannedStickers(ctx, mWord1, replyFn)
+	_, _ = moderateGroup(ctx, mWord1, replyFn)
 	mWord2 := memberBase
 	mWord2.ID = "m5"
 	mWord2.Text = "Another spoiler!"
-	_ = watchBannedStickers(ctx, mWord2, replyFn)
+	_, _ = moderateGroup(ctx, mWord2, replyFn)
 	if len(grp.kicked) != 1 || grp.kicked[0] != memberBase.Sender {
 		t.Fatalf("expected member kicked at warnlimit=2, got %v", grp.kicked)
 	}
@@ -233,8 +233,8 @@ func TestAntiLinkThreeURLsBlacklistsAndRemovesSender(t *testing.T) {
 		replies = append(replies, reply.Text)
 		return nil
 	}
-	if err := watchBannedStickers(ctx, msg, replyFn); err != nil {
-		t.Fatalf("watchBannedStickers: %v", err)
+	if _, err := moderateGroup(ctx, msg, replyFn); err != nil {
+		t.Fatalf("moderateGroup: %v", err)
 	}
 	if len(grp.kicked) != 1 || grp.kicked[0] != sender {
 		t.Fatalf("expected only sender kicked, got %v", grp.kicked)
@@ -289,8 +289,8 @@ func TestBlacklistedSenderIsRemovedForOneLinkEvenWhenAntiLinkIsOff(t *testing.T)
 		GroupService:    grp,
 		ModerationStore: store,
 	}
-	if err := watchBannedStickers(ctx, msg, replyFn); err != nil {
-		t.Fatalf("watchBannedStickers: %v", err)
+	if _, err := moderateGroup(ctx, msg, replyFn); err != nil {
+		t.Fatalf("moderateGroup: %v", err)
 	}
 	if len(grp.kicked) != 1 || grp.kicked[0] != sender {
 		t.Fatalf("expected blacklisted sender kicked with anti-link disabled, got %v", grp.kicked)
@@ -303,7 +303,7 @@ func TestBlacklistedSenderIsRemovedForOneLinkEvenWhenAntiLinkIsOff(t *testing.T)
 	other.ID = "other-user-link"
 	other.Sender = "15550006666@s.whatsapp.net"
 	other.Text = "https://one.example"
-	if err := watchBannedStickers(ctx, other, replyFn); err != nil {
+	if _, err := moderateGroup(ctx, other, replyFn); err != nil {
 		t.Fatalf("watch other sender: %v", err)
 	}
 	if len(grp.kicked) != 1 || len(grp.revoked) != 1 {
@@ -344,8 +344,8 @@ func TestTwoLinksDoNotTriggerAutomaticBlacklist(t *testing.T) {
 		ModerationStore: store,
 	}
 	replyFn := func(context.Context, command.Reply) error { return nil }
-	if err := watchBannedStickers(ctx, msg, replyFn); err != nil {
-		t.Fatalf("watchBannedStickers: %v", err)
+	if _, err := moderateGroup(ctx, msg, replyFn); err != nil {
+		t.Fatalf("moderateGroup: %v", err)
 	}
 	blacklisted, err := store.IsLinkBlacklisted(ctx, groupJID, []string{sender})
 	if err != nil || blacklisted {
@@ -389,8 +389,8 @@ func TestBlacklistedSenderIsNotKickedWithoutBotAdmin(t *testing.T) {
 		GroupService:    grp,
 		ModerationStore: store,
 	}
-	if err := watchBannedStickers(ctx, msg, replyFn); err != nil {
-		t.Fatalf("watchBannedStickers: %v", err)
+	if _, err := moderateGroup(ctx, msg, replyFn); err != nil {
+		t.Fatalf("moderateGroup: %v", err)
 	}
 	if len(grp.kicked) != 0 || len(grp.revoked) != 0 {
 		t.Fatalf("message was moderated without bot admin permission: kicked=%v revoked=%v", grp.kicked, grp.revoked)

@@ -225,7 +225,6 @@ func groupInfo(ctx context.Context, msg command.Message, _ []string, reply comma
 			fmt.Fprintf(&cardCap, "> %s\n", strings.TrimRight(ln, "\r"))
 		}
 	}
-	cardCap.WriteString("\n`■ SONICOS`")
 
 	var fallbackCap strings.Builder
 	fmt.Fprintf(&fallbackCap, "*%s* — _%d Members · %d Admins_\n%s\n\n", info.Name, len(info.Participants), admins, helpMenuRule)
@@ -249,7 +248,6 @@ func groupInfo(ctx context.Context, msg command.Message, _ []string, reply comma
 			fmt.Fprintf(&fallbackCap, "> %s\n", strings.TrimRight(ln, "\r"))
 		}
 	}
-	fallbackCap.WriteString("\n`■ SONICOS`")
 
 	var groupIcon image.Image
 	if msg.ProfileLookup != nil {
@@ -338,7 +336,7 @@ func tagAll(ctx context.Context, msg command.Message, args []string, reply comma
 		fmt.Fprintf(&b, "@%s", jidUser(p.JID))
 		mentions = append(mentions, p.JID)
 	}
-	return reply(ctx, command.Reply{Text: b.String(), Mentions: mentions})
+	return reply(ctx, command.Reply{VerbatimText: true, Text: b.String(), Mentions: mentions})
 }
 
 func hideTag(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
@@ -354,11 +352,11 @@ func hideTag(ctx context.Context, msg command.Message, args []string, reply comm
 	for _, p := range info.Participants {
 		mentions = append(mentions, p.JID)
 	}
-	return reply(ctx, command.Reply{Text: text, Mentions: mentions})
+	return reply(ctx, command.Reply{VerbatimText: true, Text: text, Mentions: mentions})
 }
 
 func addMembers(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
-	return handleParticipantAction(ctx, msg, args, reply, command.ParticipantAdd, "Usage: !add <phone_number...>", "Added %d member(s).")
+	return handleParticipantAction(ctx, msg, args, reply, command.ParticipantAdd, "Usage: "+botPrefix()+"add <phone_number...>", "Added %d member(s).")
 }
 
 func kickMembers(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
@@ -388,7 +386,7 @@ func handleParticipantAction(ctx context.Context, msg command.Message, args []st
 				return reply(ctx, command.Reply{Text: "Cannot remove or demote the group owner."})
 			}
 			if info.BotJID != "" && jidUser(t) == jidUser(info.BotJID) && action == command.ParticipantRemove {
-				return reply(ctx, command.Reply{Text: "Use !leave to remove me from the group."})
+				return reply(ctx, command.Reply{Text: "Use " + botPrefix() + "leave to remove me from the group."})
 			}
 		}
 	}
@@ -676,7 +674,7 @@ func setGroupName(ctx context.Context, msg command.Message, args []string, reply
 	}
 	name := strings.TrimSpace(strings.Join(args, " "))
 	if name == "" {
-		return reply(ctx, command.Reply{Text: "Usage: !setname <new group name>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "setname <new group name>"})
 	}
 	if err := msg.GroupService.SetName(ctx, msg.Chat, name); err != nil {
 		slog.Error("set group name", "chat", msg.Chat, "error", err)
@@ -691,7 +689,7 @@ func setGroupDesc(ctx context.Context, msg command.Message, args []string, reply
 	}
 	desc := strings.TrimSpace(strings.Join(args, " "))
 	if desc == "" {
-		return reply(ctx, command.Reply{Text: "Usage: !setdesc <new description>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "setdesc <new description>"})
 	}
 	if err := msg.GroupService.SetDescription(ctx, msg.Chat, desc); err != nil {
 		slog.Error("set group description", "chat", msg.Chat, "error", err)
@@ -705,7 +703,7 @@ func setGroupPhoto(ctx context.Context, msg command.Message, _ []string, reply c
 		return err
 	}
 	if msg.MediaSource == nil {
-		return reply(ctx, command.Reply{Text: "Attach or reply to an image, then send !setpp."})
+		return reply(ctx, command.Reply{Text: "Attach or reply to an image, then send " + botPrefix() + "setpp."})
 	}
 	media, err := msg.MediaSource.Download(ctx)
 	if err != nil {
@@ -750,7 +748,7 @@ func setJoinApproval(ctx context.Context, msg command.Message, args []string, re
 		return err
 	}
 	if len(args) == 0 {
-		return reply(ctx, command.Reply{Text: "Usage: !approval <on|off>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "approval <on|off>"})
 	}
 	var mode bool
 	switch strings.ToLower(args[0]) {
@@ -759,7 +757,7 @@ func setJoinApproval(ctx context.Context, msg command.Message, args []string, re
 	case "off", "false", "disable":
 		mode = false
 	default:
-		return reply(ctx, command.Reply{Text: "Usage: !approval <on|off>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "approval <on|off>"})
 	}
 	if err := msg.GroupService.SetJoinApproval(ctx, msg.Chat, mode); err != nil {
 		slog.Error("set join approval", "chat", msg.Chat, "error", err)
@@ -824,7 +822,7 @@ func handleJoinRequests(ctx context.Context, msg command.Message, args []string,
 		if approve {
 			action = "approve"
 		}
-		return reply(ctx, command.Reply{Text: fmt.Sprintf("Usage: !%s <all|@user|phone_number>", action)})
+		return reply(ctx, command.Reply{Text: fmt.Sprintf("Usage: %s%s <all|@user|phone_number>", botPrefix(), action)})
 	}
 	if err := msg.GroupService.UpdateJoinRequests(ctx, msg.Chat, targets, approve); err != nil {
 		slog.Error("update join requests", "approve", approve, "chat", msg.Chat, "error", err)
@@ -841,7 +839,7 @@ func setMemberAddMode(ctx context.Context, msg command.Message, args []string, r
 		return err
 	}
 	if len(args) == 0 {
-		return reply(ctx, command.Reply{Text: "Usage: !addmode <admins|all>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "addmode <admins|all>"})
 	}
 	var allowAll bool
 	switch strings.ToLower(args[0]) {
@@ -850,7 +848,7 @@ func setMemberAddMode(ctx context.Context, msg command.Message, args []string, r
 	case "admins", "admin":
 		allowAll = false
 	default:
-		return reply(ctx, command.Reply{Text: "Usage: !addmode <admins|all>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "addmode <admins|all>"})
 	}
 	if err := msg.GroupService.SetMemberAddMode(ctx, msg.Chat, allowAll); err != nil {
 		slog.Error("set member add mode", "chat", msg.Chat, "error", err)
@@ -864,7 +862,7 @@ func setEphemeral(ctx context.Context, msg command.Message, args []string, reply
 		return err
 	}
 	if len(args) == 0 {
-		return reply(ctx, command.Reply{Text: "Usage: !ephemeral <off|24h|7d|90d>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "ephemeral <off|24h|7d|90d>"})
 	}
 	var seconds uint32
 	switch strings.ToLower(args[0]) {
@@ -891,7 +889,7 @@ func deleteQuotedMessage(ctx context.Context, msg command.Message, _ []string, r
 		return err
 	}
 	if msg.QuotedMessageID == "" {
-		return reply(ctx, command.Reply{Text: "Reply to the message you want to delete, then send !del."})
+		return reply(ctx, command.Reply{Text: "Reply to the message you want to delete, then send " + botPrefix() + "del."})
 	}
 	if err := msg.GroupService.RevokeMessage(ctx, msg.Chat, msg.QuotedSender, msg.QuotedMessageID); err != nil {
 		slog.Error("revoke message", "chat", msg.Chat, "target", msg.QuotedMessageID, "error", err)
@@ -985,7 +983,7 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("set welcome enabled", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't update welcome setting."})
 		}
-		return reply(ctx, command.Reply{Text: "Welcome messages turned on. Run !welcome test to preview the card."})
+		return reply(ctx, command.Reply{Text: "Welcome messages turned on. Run " + botPrefix() + "welcome test to preview the card."})
 	case "off", "false", "disable":
 		if err := msg.ModerationStore.SetWelcomeEnabled(ctx, msg.Chat, false); err != nil {
 			slog.Error("set welcome enabled", "chat", msg.Chat, "error", err)
@@ -994,7 +992,7 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 		return reply(ctx, command.Reply{Text: "Welcome messages turned off."})
 	case "theme":
 		if len(args) < 2 {
-			return reply(ctx, command.Reply{Text: "Usage: !welcome theme <dark|light>"})
+			return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "welcome theme <dark|light>"})
 		}
 		mode := strings.ToLower(strings.TrimSpace(args[1]))
 		if mode != "dark" && mode != "light" {
@@ -1004,10 +1002,10 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("set welcome theme", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't update welcome theme."})
 		}
-		return reply(ctx, command.Reply{Text: fmt.Sprintf("Welcome card theme set to *%s*. Run !welcome test to preview it.", mode)})
+		return reply(ctx, command.Reply{Text: fmt.Sprintf("Welcome card theme set to *%s*. Run %swelcome test to preview it.", mode, botPrefix())})
 	case "autodelete", "autodel":
 		if len(args) < 2 {
-			return reply(ctx, command.Reply{Text: "Usage: !welcome autodelete <duration|off> (e.g. 5m, 1h)"})
+			return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "welcome autodelete <duration|off> (e.g. 5m, 1h)"})
 		}
 		raw := strings.ToLower(strings.TrimSpace(args[1]))
 		if raw == "off" || raw == "0" || raw == "disable" {
@@ -1037,7 +1035,7 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 			}
 		}
 		if msg.MediaSource == nil {
-			return reply(ctx, command.Reply{Text: "Attach or reply to an image, then send !welcome bg (or use !welcome bg clear)."})
+			return reply(ctx, command.Reply{Text: "Attach or reply to an image, then send " + botPrefix() + "welcome bg (or use " + botPrefix() + "welcome bg clear)."})
 		}
 		media, err := msg.MediaSource.Download(ctx)
 		if err != nil {
@@ -1056,11 +1054,11 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("save welcome backdrop", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't save custom welcome backdrop."})
 		}
-		return reply(ctx, command.Reply{Text: "Custom welcome backdrop saved! Run !welcome test to preview the card."})
+		return reply(ctx, command.Reply{Text: "Custom welcome backdrop saved! Run " + botPrefix() + "welcome test to preview the card."})
 	case "set":
 		text := strings.TrimSpace(strings.Join(args[1:], " "))
 		if text == "" {
-			return reply(ctx, command.Reply{Text: "Usage: !welcome set <message>\nPlaceholders: {user}, {group}, {count}"})
+			return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "welcome set <message>\nPlaceholders: {user}, {group}, {count}"})
 		}
 		if len([]rune(text)) > 500 {
 			return reply(ctx, command.Reply{Text: "Welcome message must be 500 characters or fewer."})
@@ -1069,7 +1067,7 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("set welcome custom text", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't save custom welcome message."})
 		}
-		return reply(ctx, command.Reply{Text: "Custom welcome message saved. Run !welcome test to preview it."})
+		return reply(ctx, command.Reply{Text: "Custom welcome message saved. Run " + botPrefix() + "welcome test to preview it."})
 	case "reset", "clear":
 		if err := msg.ModerationStore.SetWelcomeCustomText(ctx, msg.Chat, ""); err != nil {
 			slog.Error("reset welcome custom text", "chat", msg.Chat, "error", err)
@@ -1087,7 +1085,7 @@ func setWelcome(ctx context.Context, msg command.Message, args []string, reply c
 		}
 		return nil
 	default:
-		return reply(ctx, command.Reply{Text: "Usage: !welcome <status|on|off|test|theme|bg|autodelete|set <msg>|reset>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "welcome <status|on|off|test|theme|bg|autodelete|set <msg>|reset>"})
 	}
 }
 
@@ -1127,7 +1125,7 @@ func setGoodbye(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("set goodbye enabled", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't update goodbye setting."})
 		}
-		return reply(ctx, command.Reply{Text: "Goodbye messages turned on. Run !goodbye test to preview it."})
+		return reply(ctx, command.Reply{Text: "Goodbye messages turned on. Run " + botPrefix() + "goodbye test to preview it."})
 	case "off", "false", "disable":
 		if err := msg.ModerationStore.SetGroupConfigField(ctx, msg.Chat, "goodbye_enabled", "0"); err != nil {
 			slog.Error("set goodbye enabled", "chat", msg.Chat, "error", err)
@@ -1137,7 +1135,7 @@ func setGoodbye(ctx context.Context, msg command.Message, args []string, reply c
 	case "set":
 		text := strings.TrimSpace(strings.Join(args[1:], " "))
 		if text == "" {
-			return reply(ctx, command.Reply{Text: "Usage: !goodbye set <message>\nPlaceholders: {user}, {name}, {group}, {count}"})
+			return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "goodbye set <message>\nPlaceholders: {user}, {name}, {group}, {count}"})
 		}
 		if len([]rune(text)) > 500 {
 			return reply(ctx, command.Reply{Text: "Goodbye message must be 500 characters or fewer."})
@@ -1146,7 +1144,7 @@ func setGoodbye(ctx context.Context, msg command.Message, args []string, reply c
 			slog.Error("set goodbye custom text", "chat", msg.Chat, "error", err)
 			return reply(ctx, command.Reply{Text: "Couldn't save custom goodbye message."})
 		}
-		return reply(ctx, command.Reply{Text: "Custom goodbye message saved. Run !goodbye test to preview it."})
+		return reply(ctx, command.Reply{Text: "Custom goodbye message saved. Run " + botPrefix() + "goodbye test to preview it."})
 	case "reset", "clear":
 		if err := msg.ModerationStore.SetGroupConfigField(ctx, msg.Chat, "goodbye_text", ""); err != nil {
 			slog.Error("reset goodbye custom text", "chat", msg.Chat, "error", err)
@@ -1164,7 +1162,7 @@ func setGoodbye(ctx context.Context, msg command.Message, args []string, reply c
 		}
 		return nil
 	default:
-		return reply(ctx, command.Reply{Text: "Usage: !goodbye <status|on|off|test|set <message>|reset>"})
+		return reply(ctx, command.Reply{Text: "Usage: " + botPrefix() + "goodbye <status|on|off|test|set <message>|reset>"})
 	}
 }
 

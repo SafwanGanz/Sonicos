@@ -90,7 +90,7 @@ func (b *Bot) sendAlbumReply(ctx context.Context, chatJID types.JID, album comma
 		}
 		sentCount++
 	}
-	if sentCount == 0 && firstErr != nil {
+	if firstErr != nil && (album.RequireAll || sentCount == 0) {
 		return firstErr
 	}
 	return nil

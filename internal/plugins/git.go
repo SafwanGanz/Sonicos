@@ -188,9 +188,9 @@ func buildGitReplyText(stats gitRepoStats, buildCommit string) string {
 	b.WriteString("- *Arshad Rafi* — _Co-Dev · System Engineer_\n")
 	b.WriteString("- *Modder SoulKid* — _Co-Dev · Modder_\n\n")
 
-	footerTag := "`■ SONICOS · GO + WHATSMEOW`"
+	footerTag := "`GO + WHATSMEOW`"
 	if buildCommit != "" {
-		footerTag = fmt.Sprintf("`■ SONICOS · BUILD %s`", strings.ToUpper(buildCommit))
+		footerTag = fmt.Sprintf("`BUILD %s`", strings.ToUpper(buildCommit))
 	}
 	b.WriteString(footerTag)
 	return b.String()

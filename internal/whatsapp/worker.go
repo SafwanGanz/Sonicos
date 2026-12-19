@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"google.golang.org/protobuf/proto"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -155,6 +157,7 @@ func (b *Bot) processMessage(ctx context.Context, evt *events.Message) error {
 			SelectedHashes: selected,
 		}
 	}
+	message.SupportsMessageEdits = true
 	message.ModerationStore = b.moderation
 	message.AccountService = b.accountSvc
 	message.WelcomeService = b.welcomeService
@@ -192,6 +195,12 @@ func (b *Bot) processMessage(ctx context.Context, evt *events.Message) error {
 		var outgoing *waE2E.Message
 		var err error
 		switch {
+		case response.Status != nil:
+			status := response.Status.Text
+			outgoing = EncodeQuotedReply(evt, status)
+			if response.Status.ID != "" {
+				outgoing = b.client.BuildEdit(evt.Info.Chat, types.MessageID(response.Status.ID), &waE2E.Message{Conversation: proto.String(status)})
+			}
 		case response.Reaction != "":
 			sender := evt.Info.Sender
 			if evt.Info.IsFromMe {
@@ -211,6 +220,13 @@ func (b *Bot) processMessage(ctx context.Context, evt *events.Message) error {
 			outgoing, err = b.encodeVideoNoteReply(ctx, *response.VideoNote, evt)
 		case response.Document != nil:
 			outgoing, err = b.encodeDocumentReply(ctx, *response.Document, evt)
+		case response.Image != nil && response.Image.HelpMenuBody != "":
+			media := *response.Image
+			media.Caption = ""
+			outgoing, err = b.encodeImageReply(ctx, media, evt)
+			if err == nil {
+				outgoing, err = buildHelpMenu(media.HelpMenuBody, outgoing.ImageMessage)
+			}
 		case response.Image != nil:
 			outgoing, err = b.encodeImageReply(ctx, *response.Image, evt)
 		case response.Audio != nil:
@@ -257,6 +273,14 @@ func (b *Bot) processMessage(ctx context.Context, evt *events.Message) error {
 			} else {
 				b.logger.Debug("WhatsApp reply timing", attrs...)
 			}
+		}
+		if response.OnTextSent != nil && response.Text != "" && resp != nil {
+			if err := response.OnTextSent(string(resp.ID)); err != nil {
+				slog.Warn("could not bind quiz prompt", "error", err)
+			}
+		}
+		if response.Status != nil && response.Status.OnSent != nil && resp != nil {
+			response.Status.OnSent(string(resp.ID))
 		}
 		if response.Poll != nil && response.Poll.OnSent != nil && resp != nil {
 			response.Poll.OnSent(string(resp.ID))

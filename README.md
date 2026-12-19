@@ -1,6 +1,6 @@
 # Sonicos
 
-A WhatsApp bot written in Go using [whatsmeow](https://github.com/tulir/whatsmeow). It links to a real WhatsApp account, processes messages through a durable database-backed queue, and includes an embedded web dashboard for onboarding and management.
+A WhatsApp bot written in Go using [Hypermeow](https://github.com/polymorfa/hypermeow). It links to a real WhatsApp account, processes messages through a durable database-backed queue, and includes an embedded web dashboard for onboarding and management.
 
 This is the complete practical guide: requirements, configuration, local setup, Supabase database setup, Railway/Heroku deployment, backups, tuning, monitoring, troubleshooting, and security.
 
@@ -25,7 +25,8 @@ Configuration is entirely environment-based. `.env.example` contains the full an
 | Variable | Default | Purpose |
 |---|---|---|
 | `DATABASE_DRIVER` | `sqlite3` | `sqlite3` or `pgx` (PostgreSQL). Auto-detected from `DATABASE_URL`. |
-| `DATABASE_URL` | `file:./data/sonicos.db?...` | SQLite path or `postgresql://...` connection string. |
+| `DATABASE_URL` | Required locally, SQLite in Docker | SQLite path or `postgresql://...` connection string. |
+| `AUDD_API_TOKEN` | _(empty)_ | Optional token for music recognition via [AudD](https://docs.audd.io/). |
 | `BOT_PREFIX` | `!` | Command prefix. |
 | `DASHBOARD_PASSWORD` | _(empty)_ | Enables the web dashboard when set. Empty = terminal-only QR pairing. |
 | `PORT` | `8080` | HTTP port. Provided automatically by Railway/Heroku — do not set it there. |
@@ -54,7 +55,10 @@ Configuration is entirely environment-based. `.env.example` contains the full an
 
 ```sh
 cp .env.example .env
-# edit .env to change prefix, owner, etc. (optional)
+# For local SQLite, replace the example PostgreSQL settings in .env with
+# DATABASE_DRIVER=sqlite3
+# DATABASE_URL='file:./data/sonicos.db?_foreign_keys=on&_journal_mode=WAL&_busy_timeout=5000'
+mkdir -p data
 set -a && . ./.env && set +a
 go run ./cmd/sonicos
 ```
@@ -97,14 +101,39 @@ No tables are created manually — the bot creates its schema on startup.
 
 1. Push this repo to GitHub and create a new Railway project from it. Railway builds the root `Dockerfile` (see `railway.toml`).
 2. In **Variables**, add:
-   - `DATABASE_URL` = your Supabase connection string
+   - `DATABASE_URL` = your persistent PostgreSQL connection string (Railway Postgres or Supabase)
    - `DASHBOARD_PASSWORD` = a strong password
    - `BOT_OWNER` = your phone number (optional)
    - `BOT_PREFIX` = `!` (optional)
    - **Do not** set `PORT` — Railway provides it.
 3. Deploy. Open the generated public URL, sign in with `DASHBOARD_PASSWORD`, and link WhatsApp via QR or phone-number pairing.
 
-`railway.toml` points the health check at `/health`.
+Railway checks `/ready` before routing traffic. The database must respond, but WhatsApp pairing can happen after deployment. Run one replica per WhatsApp account and use a separate database for each installation. Keep the same database across redeployments. A fresh database requires fresh pairing.
+
+If you choose Docker's SQLite default instead of PostgreSQL, attach a persistent volume at `/app/data` **before pairing**. The dashboard and startup logs warn when the SQLite path is outside the configured Railway mount. Changing storage backends does not copy your existing data.
+
+### New commands
+
+Examples use the default prefix. No new API keys are required to start Sonicos.
+
+| Command | Behavior |
+|---|---|
+| `!doctor` | Owner-only storage read, tool discovery and AI key configuration check. This does not validate credentials with providers. |
+| `!auto when rules \| Be kind` | Group admins can create a keyword reply. Use `!auto replies` and `!auto remove reply <id>` to manage it. |
+| `!auto every 7d Weekly check-in` | Start a recurring announcement. Use `!auto schedules` and `!auto remove schedule <id>`. These share existing FAQ and reminder storage. |
+| `!catchup on` | Admins can announce and start a temporary group summary session. Configure Gemini or Groq first. |
+| `!catchup 8h` | Members can request a public AI summary for a window up to 24 hours. Use `!catchup status` or have an admin run `!catchup off` to clear it. |
+| `!short` and `!tasks` | Reply to a voice note to get a summary or action items. Audio goes to Groq for transcription and the transcript goes to the configured AI service. |
+| `!shazam` | Reply to ordinary audio or video up to 24 MiB. FFmpeg extracts up to 12 seconds of audio for AudD. Requires `AUDD_API_TOKEN`. |
+
+Catch-up is off by default. Obtain group agreement before enabling it. Each session keeps the latest 200 eligible group texts in memory, with up to 400 bytes per text. It excludes commands, view-once messages and media. A summary request sends selected excerpts to an external AI provider. The session ends on restart, after 24 hours or when turned off. This is independent of queue storage. Provider charges and data policies may apply.
+
+### Queue upgrades and retention
+
+Startup creates the cleanup index automatically. Completed and permanently failed jobs clear their payloads. Retryable jobs keep them for recovery. A background task scrubs old terminal payloads and deletes terminal rows older than 24 hours in batches at startup and every minute. Back up existing installations before upgrading if historical queue data matters. This cleanup does not remove WhatsApp credentials, settings, backups or separate feature caches.
+
+The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs in arrival order within a chat. Recovery can retry interrupted work, so an external side effect just before a crash may still be repeated. During shutdown live handlers get five seconds to finish before cancellation.
+
 
 ---
 
@@ -127,7 +156,47 @@ The embedded console is served at `/` on `$PORT`.
 - **With `DASHBOARD_PASSWORD` set** — the dashboard is enabled. Open the app URL, sign in, and link WhatsApp by QR or phone number.
 - **With `DASHBOARD_PASSWORD` empty** — the dashboard is disabled; pairing uses the terminal QR in the logs. `/health` still returns `200` so host health checks pass.
 
-The dashboard covers connection/pairing, bot and per-group settings, welcome messages, moderation review, user warnings, and activity logs, with live updates over Server-Sent Events.
+The overview shows incoming messages by hour, active groups, active dashboard rules, connection time, recent activity and service health. The chart reads queue timestamps and excludes outgoing messages. Its 6, 12 and 24 hour views include the current partial hour. The console assets and pairing QR image are served locally.
+
+### Sonicos themes
+
+Use the theme switch in the dashboard header to choose dark or light on this browser. The dashboard uses the website’s dark, light and orange brand palettes and serves Geist and Geist Mono locally.
+
+Each WhatsApp group keeps its own card theme. A group admin can use `!welcome theme dark` or `!welcome theme light`. The same choice applies to `!help`, `!top`, `!profile`, `!palette` and the border of `!collage`. Photo edits and exports do not add a Sonicos watermark.
+
+### Try the dashboard offline
+
+Open `cmd/static/index.html` in a browser with `?mock=1` appended to the file URL. Demo mode uses generated groups and messages, with changes kept in this tab until reload. It never sends WhatsApp messages. Regular expression tests require the Go backend.
+
+### Media studio
+
+Open **Media studio** to adjust brightness, contrast, saturation and blur, rotate, crop a square or add a watermark. The browser reads JPEG, PNG and WebP files up to 20 MiB and exports PNGs up to 2400 pixels on the long edge. Files stay in the browser. Export before leaving the page.
+
+In WhatsApp, send `!studio` for the menu. Reply to a regular photo with `!studio` to choose Enhance, Before and after, Grayscale, Pixelate or Colour palette in a poll. The requester can pick one edit within ten minutes. Pending photo polls expire on restart. Reply to ordinary media using your configured prefix. View-once media is excluded. Audio and video processing uses local FFmpeg and FFprobe.
+
+- **Photos** — Try `!meme Before | After`, `!watermark Your name`, `!palette`, `!blur`, `!pixelate`, `!enhance`, `!upscale` or `!grayscale`. Reply to a photo with `!enhance compare` for an album containing the original and enhanced versions. Downloads and media edits update a single WhatsApp progress message as they run. Reply to two photos with `!collage` within ten minutes. The first photo is staged for your account in that chat. Use `!collage clear` to discard it.
+- **Clips** — Try `!speed 1.5` (0.5–2×), `!slowmo`, `!mutevideo` or `!thumbnail 3` for a frame at three seconds. Trim to 15 seconds or less before using `!reverse`, which buffers frames in memory.
+- **Sound** — Try `!denoise`, `!normalize`, `!reverb`, `!8d` or `!ringtone` for a clip of up to 30 seconds.
+
+### Community games and XP
+
+Send `!wrapped` in a participating group for a shareable JPEG with the full week-to-date standings in its WhatsApp caption. Use `!wrapped image` for the card with a short caption, or `!wrapped html` to export an interactive copy. The recap follows the group’s card theme and lists up to five leaders by XP and by wins across all five quiz modes. Weeks start Monday at 00:00 UTC. Existing groups keep their weekly XP. Weekly win counts begin when this update is installed.
+
+Community is off by default. A group admin can send `!community on` to start scoring in that group. The bot records member IDs, display names, scores, wins and timing information for streaks and cooldowns. The existing `!top` activity ranking is separate.
+
+- Earn 1 XP for a regular text message at most once per minute. Each 100 XP adds a level. Streak days use UTC.
+- Start one 90-second round per group with `!quiz`, `!mathquiz`, `!flag`, `!scramble` or `!emojiquiz`. Swipe to reply directly to the question with your guess, or type `!answer <guess>`. The first correct answer earns 10 XP. Admins can end a round with `!community stop`.
+- Use `!profile` for your card and badges. View the top ten in **Community** or send `!rank weekly` or `!rank all`. Weeks start Monday at 00:00 UTC.
+- Admins can pause games and scoring with `!community off`. Scores are preserved. Use `!profile forget` even while paused to delete your own score for that group. Future activity can earn points again when scoring is enabled.
+
+### Build an automation
+
+1. Open **Automations → New automation**. Name the rule and choose a group.
+2. Choose a case-insensitive substring or exact match, a Go regular expression, or a recurring schedule. Optionally require a mention of the bot or a reply to a message. Set a per-rule cooldown from 5 seconds to 24 hours.
+3. Write the response. Use `{{sender}}` to insert a sender’s display name in message replies. Scheduled announcements use plain text and repeat at fixed intervals of 10 minutes to 365 days. The first run uses the browser’s local time.
+4. Use **Run test** with a sample message before saving. This checks the pattern and condition without sending, advancing a schedule, or consuming the cooldown. Turn off **Enabled** to save a paused rule.
+
+The authenticated dashboard stores rules in `sonicos_rules`, created automatically at startup. The first eligible matching dashboard rule replies. Existing FAQ and reminder rules remain separate and may also respond. Disabling `auto` for a group suspends dashboard rule execution. Runs count claimed attempts, not delivery receipts. Missed schedule intervals collapse to one occurrence after reconnecting. Failed sends are not retried automatically.
 
 ---
 
@@ -162,7 +231,7 @@ Your linked WhatsApp session lives in the database (a `whatsmeow_*` table in Pos
 
 ## Monitoring and health
 
-- The service exposes `GET /health` (always `200`) — wire this into your host's health check (Railway already does via `railway.toml`).
+- Use `GET /health` for HTTP liveness and `GET /ready` for database readiness. Railway uses `/ready`. Neither endpoint requires a paired WhatsApp account.
 - Watch the structured JSON logs for `WhatsApp connected`, pairing QR output, and any `level":"error"` lines.
 - The dashboard's overview shows connection status, uptime, and recent activity.
 

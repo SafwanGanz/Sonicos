@@ -96,3 +96,29 @@ func TestLoadDotEnvDoesNotOverrideExistingEnv(t *testing.T) {
 		t.Fatalf("expected unquoted/stripped BOT_SUDO, got %q", got)
 	}
 }
+
+func TestRailwayStorage(t *testing.T) {
+	t.Setenv("RAILWAY_PROJECT_ID", "test")
+	for _, tc := range []struct {
+		dsn, mount, driver string
+		temporary          bool
+	}{
+		{"file:/app/data/bot.db?_journal_mode=WAL", "", "sqlite3", true},
+		{"file:/app/data/bot.db", "/app/data", "sqlite3", false},
+		{"file:/app/data-other/bot.db", "/app/data", "sqlite3", true},
+		{"file:/app/data/../bot.db", "/app/data", "sqlite3", true},
+		{"postgresql://localhost/bot", "", "pgx", false},
+	} {
+		t.Setenv("DATABASE_URL", tc.dsn)
+		t.Setenv("DATABASE_DRIVER", "sqlite3")
+		t.Setenv("RAILWAY_VOLUME_MOUNT_PATH", tc.mount)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, temporary := Cloud()
+		if cfg.CloudEphemeral != tc.temporary || temporary != tc.temporary || DBDriver() != tc.driver || cfg.DatabaseDriver != tc.driver {
+			t.Errorf("storage mismatch for %v", tc)
+		}
+	}
+}

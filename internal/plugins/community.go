@@ -177,7 +177,7 @@ func groupTopCmd(ctx context.Context, msg command.Message, args []string, reply 
 	cardEntries := make([]welcomecard.LeaderboardEntry, 0, len(entries))
 	groupTitle := strings.ToUpper(strings.TrimSpace(info.Name))
 	var cardCap strings.Builder
-	fmt.Fprintf(&cardCap, "*TOP CONTRIBUTORS — %s*\n_%d messages · %d stickers tracked_\n\n`■ SONICOS`", groupTitle, totalMsgs, totalStickers)
+	fmt.Fprintf(&cardCap, "*TOP CONTRIBUTORS — %s*\n_%d messages · %d stickers tracked_", groupTitle, totalMsgs, totalStickers)
 
 	var fallbackCap strings.Builder
 	fmt.Fprintf(&fallbackCap, "*TOP CONTRIBUTORS — %s*\n_%d messages · %d stickers tracked_\n", groupTitle, totalMsgs, totalStickers)
@@ -257,7 +257,7 @@ func handleTopAutoDigest(ctx context.Context, msg command.Message, args []string
 			mode = "off"
 		}
 		return reply(ctx, command.Reply{
-			Text: fmt.Sprintf("📊 *Auto Leaderboard Digest*: *%s*\nUsage: `%stop auto <daily|weekly|off>`", strings.ToUpper(mode), p),
+			Text: fmt.Sprintf("> *Leaderboard digest:* %s\n> *Change:* %stop auto <daily|weekly|off>", strings.ToUpper(mode), p),
 		})
 	}
 	mode := strings.ToLower(strings.TrimSpace(args[0]))

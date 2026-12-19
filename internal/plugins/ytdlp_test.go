@@ -820,3 +820,48 @@ printf '{"title":"Fallback Track","duration":123,"formats":[{"format_id":"18","e
 		t.Fatalf("unexpected probe metadata: %+v", meta)
 	}
 }
+
+func TestNetworkArgs_ForceIPv4DefaultAndOptOut(t *testing.T) {
+	t.Setenv("MEDIA_FORCE_IPV4", "")
+	if got := networkArgs(); len(got) != 1 || got[0] != "--force-ipv4" {
+		t.Fatalf("expected [--force-ipv4] by default, got %v", got)
+	}
+
+	for _, off := range []string{"false", "0", "no", "off", " FALSE "} {
+		t.Setenv("MEDIA_FORCE_IPV4", off)
+		if got := networkArgs(); got != nil {
+			t.Fatalf("expected nil networkArgs for MEDIA_FORCE_IPV4=%q, got %v", off, got)
+		}
+	}
+
+	t.Setenv("MEDIA_FORCE_IPV4", "")
+	tmpDir := t.TempDir()
+	mockBin := filepath.Join(tmpDir, "mock-ytdlp-ipv4")
+	script := `#!/bin/sh
+has_ipv4=0
+for arg in "$@"; do
+  if [ "$arg" = "--force-ipv4" ]; then
+    has_ipv4=1
+  fi
+done
+if [ "$has_ipv4" -ne 1 ]; then
+  echo "ERROR: missing --force-ipv4" >&2
+  exit 1
+fi
+printf '{"title":"IPv4 OK","duration":10,"formats":[{"format_id":"18","ext":"mp4","vcodec":"avc1","acodec":"mp4a","height":360,"width":640,"filesize":12345}]}\n'
+`
+	if err := os.WriteFile(mockBin, []byte(script), 0o755); err != nil {
+		t.Fatalf("write mock yt-dlp: %v", err)
+	}
+	origBin := ytdlpBin
+	ytdlpBin = mockBin
+	t.Cleanup(func() { ytdlpBin = origBin })
+
+	meta, err := probeMedia(context.Background(), "https://www.instagram.com/share/BAU9JZF8PG")
+	if err != nil {
+		t.Fatalf("probeMedia expected --force-ipv4, got error: %v", err)
+	}
+	if meta.Title != "IPv4 OK" {
+		t.Fatalf("unexpected probe metadata: %+v", meta)
+	}
+}

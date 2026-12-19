@@ -22,11 +22,62 @@ func ShouldIgnoreMessage(evt *events.Message) bool {
 		evt.UnavailableRequestID != ""
 }
 
+// isNonActionableProtocolEvent reports whether evt carries only transport or
+// encryption metadata (such as a SenderKeyDistributionMessage sibling or a
+// non-user ProtocolMessage) without user-visible content. Because WhatsApp
+// delivers <enc type="pkmsg"> (SKDM) and <enc type="skmsg"> (command) under
+// the same message ID, non-actionable siblings must not claim the durable
+// queue or idempotency slot before the real message arrives.
+func isNonActionableProtocolEvent(evt *events.Message) bool {
+	if evt == nil || evt.Message == nil {
+		return true
+	}
+	if isViewOnceEvent(evt) || evt.Info.IsGroupStatus || hasGroupStatusWrapper(evt.Message) {
+		return false
+	}
+	if extractText(evt.Message) != "" || extractStickerInfo(evt.Message) != nil {
+		return false
+	}
+	m := unwrapMessage(evt.Message, 0)
+	if m == nil {
+		return true
+	}
+	if helpIndexSelected(m) ||
+		m.GetPollUpdateMessage() != nil ||
+		m.GetPollCreationMessage() != nil ||
+		m.GetPollCreationMessageV2() != nil ||
+		m.GetPollCreationMessageV3() != nil ||
+		m.GetImageMessage() != nil ||
+		m.GetVideoMessage() != nil ||
+		m.GetAudioMessage() != nil ||
+		m.GetDocumentMessage() != nil ||
+		m.GetPtvMessage() != nil ||
+		m.GetStickerMessage() != nil ||
+		m.GetAudioStickerMessage() != nil ||
+		m.GetContactMessage() != nil ||
+		m.GetContactsArrayMessage() != nil ||
+		m.GetLocationMessage() != nil ||
+		m.GetLiveLocationMessage() != nil ||
+		m.GetReactionMessage() != nil ||
+		m.GetEncReactionMessage() != nil ||
+		m.GetButtonsResponseMessage() != nil ||
+		m.GetListResponseMessage() != nil ||
+		m.GetTemplateButtonReplyMessage() != nil ||
+		m.GetInteractiveResponseMessage() != nil {
+		return false
+	}
+	return true
+}
+
 func DecodeMessage(client *whatsmeow.Client, evt *events.Message) (command.Message, bool) {
-	if ShouldIgnoreMessage(evt) || evt.Message == nil {
+	if ShouldIgnoreMessage(evt) || isNonActionableProtocolEvent(evt) {
 		return command.Message{}, false
 	}
 	text := extractText(evt.Message)
+	incoming := unwrapMessage(evt.Message, 0)
+	if helpIndexSelected(incoming) || matchesHelpButton("", incoming.GetConversation()) || matchesHelpButton("", incoming.GetExtendedTextMessage().GetText()) {
+		text = command.CurrentPrefix() + "help index"
+	}
 	stickerInfo := extractStickerInfo(evt.Message)
 	ctxInfo := messageContextInfo(evt.Message)
 	isViewOnce := isViewOnceEvent(evt)
@@ -38,6 +89,7 @@ func DecodeMessage(client *whatsmeow.Client, evt *events.Message) (command.Messa
 			mediaSource = newQuotedMediaSource(client, evt.Message)
 		}
 	}
+	_, quotedKind, _ := findMedia(quotedMessage(evt.Message))
 	quotedMedia := newQuotedMediaSource(client, evt.Message)
 	isGroupStatus := evt.Info.IsGroupStatus || hasGroupStatusWrapper(evt.Message)
 	hasPollUpdate := unwrapMessage(evt.Message, 0).GetPollUpdateMessage() != nil
@@ -81,6 +133,7 @@ func DecodeMessage(client *whatsmeow.Client, evt *events.Message) (command.Messa
 		BotMentioned:       botMentioned,
 		MediaSource:        mediaSource,
 		QuotedMedia:        quotedMedia,
+		QuotedMediaKind:    quotedKind,
 		StickerAudioSource: newStickerAudioSource(client, evt.Message),
 		GroupService:       newGroupService(client),
 	}, true
@@ -263,6 +316,9 @@ func messageContextInfo(message *waE2E.Message) *waE2E.ContextInfo {
 		return nil
 	}
 	for _, info := range []*waE2E.ContextInfo{
+		message.GetInteractiveResponseMessage().GetContextInfo(),
+		message.GetButtonsResponseMessage().GetContextInfo(),
+		message.GetTemplateButtonReplyMessage().GetContextInfo(),
 		message.GetExtendedTextMessage().GetContextInfo(),
 		message.GetImageMessage().GetContextInfo(),
 		message.GetVideoMessage().GetContextInfo(),
@@ -357,6 +413,7 @@ func StripQuotedContext(msg *waE2E.Message) *waE2E.Message {
 	cloned := proto.Clone(msg).(*waE2E.Message)
 
 	for _, target := range []*waE2E.ContextInfo{
+		cloned.GetInteractiveMessage().GetContextInfo(),
 		cloned.GetExtendedTextMessage().GetContextInfo(),
 		cloned.GetImageMessage().GetContextInfo(),
 		cloned.GetVideoMessage().GetContextInfo(),

@@ -2,6 +2,7 @@ package queue
 
 import (
 	"context"
+	"errors"
 	"hash/fnv"
 	"log/slog"
 	"sync"
@@ -78,7 +79,7 @@ func (p *Processor) ProcessPreClaimed(ctx context.Context, evt *events.Message, 
 func (p *Processor) ProcessClaimed(ctx context.Context, job Job) error {
 	evt, err := p.q.EventFromJob(job)
 	if err != nil {
-		return err
+		return errors.Join(err, p.q.Fail(ctx, job.ChatJID, job.MessageID, job.Attempts, job.MaxAttempts, err))
 	}
 	lane := p.laneFor(job.ChatJID)
 	lane.Lock()
@@ -88,6 +89,12 @@ func (p *Processor) ProcessClaimed(ctx context.Context, job Job) error {
 // runLocked executes the handler under lane (unlocking lane as soon as handler
 // completes) and then records success or bounded retry in the database.
 func (p *Processor) runLocked(ctx context.Context, lane *sync.Mutex, chatJID, messageID string, evt *events.Message, attempts int) error {
+	// Waiting in the channel or for a chat lane may have outlasted our claim.
+	owned, err := p.q.refresh(ctx, chatJID, messageID, attempts)
+	if err != nil || !owned {
+		lane.Unlock()
+		return err
+	}
 	completed := false
 	var processErr error
 	defer func() {
@@ -108,8 +115,8 @@ func (p *Processor) runLocked(ctx context.Context, lane *sync.Mutex, chatJID, me
 	if processErr != nil {
 		return processErr
 	}
-	completeCtx, completeCancel := context.WithTimeout(ctx, 5*time.Second)
-	err := p.q.Complete(completeCtx, chatJID, messageID)
+	completeCtx, completeCancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	err = p.q.Complete(completeCtx, chatJID, messageID, attempts)
 	completeCancel()
 	if err != nil {
 		return err

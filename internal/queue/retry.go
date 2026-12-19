@@ -12,11 +12,9 @@ const (
 	// marked permanently failed.
 	DefaultMaxAttempts = 5
 
-	// StuckAfter is how long a job may stay in processing before recovery
-	// resets it to pending (e.g. after a crash). It MUST exceed the maximum
-	// command processing time (COMMAND_TIMEOUT, default 60s) so a legitimately
-	// slow job is never reset mid-flight and re-processed.
-	StuckAfter = 2 * time.Minute
+	// Allow command cleanup and final database writes before reclaiming a job.
+	DefaultLease = 6 * time.Minute
+	Retention    = 24 * time.Hour
 
 	// PollEvery is the recovery sweeper interval.
 	PollEvery = 3 * time.Second

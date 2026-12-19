@@ -119,6 +119,9 @@ func (s *SQLStore) initSchema(ctx context.Context) error {
 		blobType = "bytea"
 	}
 	stmts := []string{
+		rulesDDL,
+		playersDDL, roundsDDL, roundPromptsDDL,
+		`CREATE INDEX IF NOT EXISTS sonicos_rules_group ON sonicos_rules (group_jid, enabled)`,
 		`CREATE TABLE IF NOT EXISTS sonicos_banned_stickers (
 			group_jid TEXT NOT NULL,
 			file_sha256 TEXT NOT NULL DEFAULT '',
@@ -246,7 +249,7 @@ func (s *SQLStore) initSchema(ctx context.Context) error {
 	if err := s.ensureReminderMediaColumns(ctx); err != nil {
 		return err
 	}
-	return nil
+	return s.ensureWeeklyWins(ctx)
 }
 
 func (s *SQLStore) ensureReminderMediaColumns(ctx context.Context) error {
@@ -1389,6 +1392,7 @@ func (s *SQLStore) GetGroupConfig(ctx context.Context, groupJID string) (command
 		ModerationEnabled: true,
 		WelcomeTheme:      "dark",
 	}
+	cfg.CommunityEnabled = vals["community_enabled"] == "1"
 	if v, ok := vals["bot_enabled"]; ok {
 		cfg.BotEnabled = v == "1" || strings.EqualFold(v, "true")
 	}

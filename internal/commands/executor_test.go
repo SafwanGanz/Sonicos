@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -708,5 +709,92 @@ func TestProcessorPerGroupSudoOnlyMode(t *testing.T) {
 	}
 	if pingCalls != 3 {
 		t.Fatalf("expected stranger allowed in public group, got ping=%d", pingCalls)
+	}
+}
+
+type failingPolicy struct{ ModerationStore }
+
+func (failingPolicy) GetGroupConfig(context.Context, string) (GroupConfig, error) {
+	return GroupConfig{}, errors.New("database unavailable")
+}
+
+type failingGroup struct{ GroupService }
+
+func (failingGroup) GetInfo(context.Context, string) (GroupInfo, error) {
+	return GroupInfo{}, errors.New("unavailable")
+}
+
+func TestGroupGuardStopsCommandsAndPassiveHandlers(t *testing.T) {
+	owner.ResetForTest()
+	t.Cleanup(owner.ResetForTest)
+	reg := NewRegistry()
+	calls := 0
+	reg.SetGroupGuard(func(context.Context, Message, ReplyFunc) (bool, error) { calls++; return true, nil })
+	reg.Watch(func(context.Context, Message, ReplyFunc) error { t.Error("passive handler ran"); return nil })
+	if err := reg.Register(Command{Name: "ping", Handler: func(context.Context, Message, []string, ReplyFunc) error { t.Error("command ran"); return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	proc := newTestProcessor(t, reg)
+	for _, text := range []string{"!unknown", "!ping", "plain text", "!ping"} {
+		err := proc.Handle(t.Context(), Message{Group: true, ID: text, Chat: "group", Sender: "123", Text: text}, func(context.Context, Reply) error { t.Error("unexpected reply"); return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("guard called %d times", calls)
+	}
+}
+
+func TestAccessLookupFailuresDoNotAuthorize(t *testing.T) {
+	owner.ResetForTest()
+	t.Cleanup(owner.ResetForTest)
+	reg := NewRegistry()
+	if err := reg.Register(Command{Name: "go", Handler: func(context.Context, Message, []string, ReplyFunc) error {
+		t.Error("unauthorized dispatch")
+		return nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	proc := newTestProcessor(t, reg)
+	msg := Message{Chat: "g", Sender: "123", Group: true, Text: "!go", ID: "a", ModerationStore: failingPolicy{}}
+	reply := func(context.Context, Reply) error { return nil }
+	if err := proc.Handle(t.Context(), msg, reply); err == nil {
+		t.Fatal("storage failure should be retryable")
+	}
+	msg.ModerationStore = &stubModStore{configs: map[string]GroupConfig{"g": {BotEnabled: true, AdminOnlyCommands: true}}}
+	for _, svc := range []GroupService{nil, failingGroup{}} {
+		msg.ID += "1"
+		msg.GroupService = svc
+		if err := proc.Handle(t.Context(), msg, reply); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestStyledRestrictionReplies(t *testing.T) {
+	reg := NewRegistry()
+	err := reg.Register(Command{Name: "tool", Aliases: []string{"alias"}, ReplySection: "MEDIA STUDIO", Handler: func(context.Context, Message, []string, ReplyFunc) error { t.Fatal("disabled command ran"); return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := newTestProcessor(t, reg)
+	msg := Message{Text: ".alias", Group: true}
+	for _, cfg := range []GroupConfig{{BotEnabled: true, DisabledCommands: []string{"alias"}}, {BotEnabled: true, AdminOnlyCommands: true}} {
+		replies := 0
+		dispatched := false
+		handled, err := p.checkAndDispatchCommand(t.Context(), ".", msg, func(_ context.Context, r Reply) error {
+			if r.Reaction != "" {
+				return nil
+			}
+			replies++
+			if !strings.HasPrefix(r.Text, "*SONICOS // MEDIA STUDIO*\n"+MenuRule+"\n\n> ") || strings.Contains(r.Text, "■ SONICOS") {
+				t.Fatal(r.Text)
+			}
+			return nil
+		}, cfg, &dispatched)
+		if err != nil || !handled || dispatched || replies != 1 {
+			t.Fatal(err, handled, dispatched, replies)
+		}
 	}
 }

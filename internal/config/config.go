@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -96,7 +97,7 @@ func Load() (Config, error) {
 		CORSAllowedOrigins:  splitCSV(os.Getenv("CORS_ALLOWED_ORIGINS")),
 		CloudPlatform:       platform,
 		HasPersistentVolume: hasVolume,
-		CloudEphemeral:      false,
+		CloudEphemeral:      ephemeralStorage(platform, dbDriver, dbURL),
 		AutoApproveRequests: envBool("AUTO_APPROVE_REQUESTS", false),
 		BlockedNumbers:      splitCSV(os.Getenv("BLOCKED_NUMBERS")),
 		OwnerJIDs:           mergeCSV(splitCSV(os.Getenv("BOT_OWNER_JIDS")), splitCSV(os.Getenv("BOT_OWNER"))),
@@ -142,12 +143,40 @@ func Load() (Config, error) {
 // attached, and whether the runtime is ephemeral.
 func Cloud() (platform string, hasPersistentVolume bool, ephemeral bool) {
 	platform, hasVolume := detectCloudPlatform()
-	return platform, hasVolume, false
+	return platform, hasVolume, ephemeralStorage(platform, DBDriver(), os.Getenv("DATABASE_URL"))
 }
 
-// DBDriver returns the effective database driver (pgx).
+// DBDriver returns the effective database driver using the same rules as Load.
 func DBDriver() string {
-	return "pgx"
+	return normalizeDriver(env("DATABASE_DRIVER", "pgx"), os.Getenv("DATABASE_URL"))
+}
+
+func ephemeralStorage(platform, driver, dsn string) bool {
+	if driver != "sqlite3" {
+		return false
+	}
+	name, query, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
+	params, _ := url.ParseQuery(query)
+	if name == ":memory:" || name == "" || params.Get("mode") == "memory" {
+		return true
+	}
+	if platform == "" {
+		return false
+	}
+	mount := strings.TrimSpace(os.Getenv("RAILWAY_VOLUME_MOUNT_PATH"))
+	if platform != "railway" || !filepath.IsAbs(mount) {
+		return true
+	}
+	path, err := url.PathUnescape(name)
+	if err != nil {
+		return true
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return true
+	}
+	rel, err := filepath.Rel(mount, abs)
+	return err != nil || !filepath.IsLocal(rel)
 }
 
 func detectCloudPlatform() (platform string, hasVolume bool) {

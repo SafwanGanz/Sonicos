@@ -248,6 +248,7 @@ func downloadWithYTDLP(ctx context.Context, dir, mediaURL string) (string, strin
 			ytArgs = append(ytArgs, cookieArgs()...)
 		}
 		ytArgs = append(ytArgs, proxyArgs(mediaURL)...)
+		ytArgs = append(ytArgs, networkArgs()...)
 		ytArgs = append(ytArgs, "--", mediaURL)
 
 		cmd := exec.CommandContext(dlCtx, ytdlpBin, ytArgs...)

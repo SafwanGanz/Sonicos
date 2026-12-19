@@ -297,6 +297,7 @@ func probeGallery(ctx context.Context, mediaURL string) (*galleryMeta, error) {
 	args := []string{"-J", "--range", fmt.Sprintf("1-%d", maxGalleryItems)}
 	args = append(args, cookieArgs()...)
 	args = append(args, proxyArgs(mediaURL)...)
+	args = append(args, networkArgs()...)
 	args = append(args, "--", mediaURL)
 
 	cmd := exec.CommandContext(probeCtx, galleryBin, args...)
@@ -466,6 +467,7 @@ func downloadGalleryRange(ctx context.Context, mediaURL, rangeSpec string) ([]*m
 	}
 	args = append(args, cookieArgs()...)
 	args = append(args, proxyArgs(mediaURL)...)
+	args = append(args, networkArgs()...)
 	args = append(args, "--", mediaURL)
 
 	cmd := exec.CommandContext(ctx, galleryBin, args...)

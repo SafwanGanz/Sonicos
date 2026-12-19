@@ -33,8 +33,9 @@ import (
 )
 
 const (
-	incomingSkewTolerance = 15 * time.Second
-	offlineSyncMaxAge     = 30 * time.Second
+	incomingSkewTolerance    = 15 * time.Second
+	offlineSyncMaxAge        = 30 * time.Second
+	placeholderCommandMaxAge = 2 * time.Minute
 )
 
 type Bot struct {

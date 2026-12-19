@@ -11,11 +11,13 @@ import (
 	"github.com/SafwanGanz/Sonicos/internal/commands"
 	"github.com/SafwanGanz/Sonicos/internal/functions/media"
 	"github.com/SafwanGanz/Sonicos/internal/functions/sticker"
+	"github.com/SafwanGanz/Sonicos/internal/shared"
 )
 
 const stageTTLSeconds = 600
 
 func init() {
+	command.RegisterInteraction(resolveStudioVote)
 	for _, cmd := range []command.Command{
 		{
 			Name:        "dub",
@@ -67,11 +69,11 @@ func init() {
 			Handler:     stickerReactCmd,
 		},
 		{
-			Name:        "fx",
-			Aliases:     []string{"effect", "filter", "img2pdf"},
-			Category:    "Media & Stickers",
-			Description: "Media FX & tools: bass, slow, fast, trim, circle, gif, compress, rotate, flip, mix, pdf",
-			Handler:     mediaFXCmd,
+			Name:         "fx",
+			Aliases:      []string{"effect", "filter", "studio", "img2pdf", "pdf", "trim", "gif", "compress", "bassboost", "nightcore", "slowed", "speed", "slowmo", "reverse", "mutevideo", "thumbnail", "denoise", "normalize", "reverb", "8d", "ringtone", "blur", "pixelate", "enhance", "upscale", "grayscale", "watermark", "meme", "palette", "collage"},
+			Category:     "Media & Stickers",
+			Description:  "Open the media studio with !studio for image, audio, video and PDF tools",
+			ReplySection: "MEDIA STUDIO", Handler: mediaFXCmd,
 		},
 	} {
 		command.Register(cmd)
@@ -514,23 +516,58 @@ func mediaToReactionSticker(ctx context.Context, media command.Attachment, emoji
 
 func mediaFXCmd(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
 	p := botPrefix()
+	name, _, _ := command.ParseArgs(msg.Text, p)
+	switch name = strings.ToLower(name); name {
+	case "", "fx", "studio", "effect", "filter":
+	case "img2pdf":
+		args = append([]string{"pdf"}, args...)
+	default:
+		args = append([]string{name}, args...)
+	}
+	if msg.IsViewOnce || msg.QuotedViewOnce {
+		return reply(ctx, command.Reply{Text: "Use regular media for studio edits."})
+	}
 	if len(args) == 0 {
-		return reply(ctx, command.Reply{
-			Text: fmt.Sprintf(
-				"🎛️ *Sonicos Media FX*\n"+
-					"Reply to media (image, audio, video, or sticker):\n"+
-					"• Audio: `%[1]sfx bass` · `%[1]sfx slow` · `%[1]sfx fast` · `%[1]sfx trim 5 15`\n"+
-					"• Visual: `%[1]sfx circle` · `%[1]sfx gif` · `%[1]sfx compress` · `%[1]sfx rotate 90` · `%[1]sfx flip h`\n"+
-					"• Multi-track: `%[1]sfx mix` _(stage audio + visual/audio across two replies)_\n"+
-					"• PDF: `%[1]sfx pdf` _(or `%[1]sfx pdf add` on multiple images then `%[1]sfx pdf build`)_",
-				p,
-			),
-		})
+		if name == "studio" && msg.QuotedMediaKind == command.MediaImage && msg.QuotedMedia != nil {
+			return sendStudioPoll(ctx, msg, reply)
+		}
+		return sendCommandMenu(ctx, msg, strings.Join([]string{
+			"> Reply to an image, sticker, video or audio message with a command below.",
+			commandSection("Photos", guideRow(p, "meme Top | Bottom", "Add captions"), guideRow(p, "watermark Name", "Sign a photo"), guideRow(p, "palette", "Extract colours"), guideRow(p, "collage", "Combine two photos")),
+			commandSection("Filters", guideRow(p, "blur", "Soften detail"), guideRow(p, "pixelate", "Pixelate a photo"), guideRow(p, "enhance", "Enhance detail"), guideRow(p, "enhance compare", "See original and enhanced photos together"), guideRow(p, "grayscale", "Remove colour"), guideRow(p, "upscale", "Enlarge a photo")),
+			commandSection("Video", guideRow(p, "speed 1.5", "Change playback speed"), guideRow(p, "slowmo", "Slow motion"), guideRow(p, "reverse", "Play backwards"), guideRow(p, "mutevideo", "Remove audio"), guideRow(p, "thumbnail 3", "Save a frame"), guideRow(p, "fx gif", "Make a GIF"), guideRow(p, "fx compress", "Reduce file size"), guideRow(p, "fx circle", "Make a circle clip"), guideRow(p, "fx rotate 90", "Rotate"), guideRow(p, "fx flip h", "Flip horizontally")),
+			commandSection("Sound", guideRow(p, "fx bass", "Boost bass"), guideRow(p, "fx slow", "Slow playback"), guideRow(p, "fx fast", "Speed up playback"), guideRow(p, "denoise", "Reduce noise"), guideRow(p, "normalize", "Balance volume"), guideRow(p, "reverb", "Add reverb"), guideRow(p, "8d", "Pan the sound"), guideRow(p, "ringtone", "Make a ringtone")),
+			commandSection("Editing", guideRow(p, "fx trim 5 15", "Keep seconds 5 to 15"), guideRow(p, "fx mix", "Stage two tracks across replies"), guideRow(p, "fx pdf", "Convert one image"), guideRow(p, "fx pdf add", "Queue a page"), guideRow(p, "fx pdf build", "Export queued pages")),
+		}, "\n\n"), reply)
 	}
 
 	preset := strings.ToLower(strings.TrimSpace(args[0]))
 	rest := args[1:]
 
+	if preset == "collage" && len(rest) > 0 && strings.EqualFold(rest[0], "clear") && msg.ModerationStore != nil {
+		if err := msg.ModerationStore.ClearStage(ctx, stageKeyFor("collage", msg)); err != nil {
+			return err
+		}
+		return reply(ctx, command.Reply{Text: "Cleared your collage."})
+	}
+	compare := preset == "enhance" && len(rest) == 1 && strings.EqualFold(rest[0], "compare")
+	if preset == "enhance" && len(rest) > 0 && !compare {
+		return reply(ctx, command.Reply{Text: commandSection("Usage", guideRow(p, "enhance", "Enhance one photo or video"), guideRow(p, "enhance compare", "Show a before-and-after photo album"))})
+	}
+	if msg.MediaSource == nil && msg.QuotedMedia == nil && msg.StickerAudioSource == nil && preset != "pdf" && preset != "mix" {
+		return reply(ctx, command.Reply{Text: fmt.Sprintf("Reply to media with `%sfx %s`.", p, strings.Join(args, " "))})
+	}
+	return withProgress(ctx, msg, reply, "MEDIA STUDIO", "Preparing media…", "", func(ctx context.Context, reply command.ReplyFunc) error {
+		return runMediaFX(ctx, msg, preset, rest, p, compare, reply)
+	})
+}
+func runMediaFX(ctx context.Context, msg command.Message, preset string, rest []string, p string, compare bool, reply command.ReplyFunc) error {
+	release, err := shared.AcquireMediaSlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	progressFrom(ctx).update(ctx, "Processing media…")
 	if preset == "pdf" {
 		return handleFXPDF(ctx, msg, rest, reply, p)
 	}
@@ -542,7 +579,7 @@ func mediaFXCmd(ctx context.Context, msg command.Message, args []string, reply c
 	if src == nil {
 		src = msg.QuotedMedia
 	}
-	if src == nil && (preset == "bass" || preset == "slow" || preset == "fast" || preset == "nightcore" || preset == "trim") {
+	if src == nil {
 		src = msg.StickerAudioSource
 	}
 	if src == nil {
@@ -555,15 +592,38 @@ func mediaFXCmd(ctx context.Context, msg command.Message, args []string, reply c
 		return reply(ctx, command.Reply{Text: "Couldn't download that media. Try again."})
 	}
 
-	if att.Kind == command.MediaSticker && preset == "circle" {
+	switch preset {
+	case "meme", "watermark", "palette", "collage":
+		return photoFX(ctx, msg, preset, strings.Join(rest, " "), att, reply)
+	}
+	if att.Kind == command.MediaSticker {
 		att = stickerToPNGAttachment(ctx, att)
+	}
+
+	if compare && att.Kind != command.MediaImage {
+		return reply(ctx, command.Reply{Text: "Reply to a photo to compare the original and enhanced versions."})
 	}
 
 	res, err := media.ApplyFX(ctx, att.Data, string(att.Kind), preset, rest)
 	if err != nil {
-		return reply(ctx, command.Reply{Text: fmt.Sprintf("❌ %v", err)})
+		body := err.Error()
+		switch preset {
+		case "trim":
+			body += "\n\n" + commandSection("Usage", guideRow(p, "trim 5 15", "Keep seconds 5 to 15"))
+		case "speed":
+			body += "\n\n" + commandSection("Usage", guideRow(p, "speed 1.5", "Choose a speed from 0.5 to 2"))
+		case "thumbnail":
+			body += "\n\n" + commandSection("Usage", guideRow(p, "thumbnail 3", "Save a frame at three seconds"))
+		}
+		return reply(ctx, command.Reply{Text: body})
 	}
-	return sendFXResult(ctx, res, reply)
+	if compare {
+		return reply(ctx, command.Reply{Album: &command.AlbumReply{RequireAll: true, Items: []command.AlbumItem{
+			{Kind: command.MediaImage, Data: att.Data, MIMEType: att.MIMEType, Caption: command.FormatReply("MEDIA STUDIO", "01 / Original")},
+			{Kind: command.MediaImage, Data: res.Data, MIMEType: res.MIMEType, Caption: command.FormatReply("MEDIA STUDIO", "02 / Enhanced")},
+		}}})
+	}
+	return sendFXResult(ctx, res, preset, reply)
 }
 
 func handleFXPDF(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc, p string) error {
@@ -609,7 +669,7 @@ func handleFXPDF(ctx context.Context, msg command.Message, args []string, reply 
 			return reply(ctx, command.Reply{Text: fmt.Sprintf("Reply to an image with `%sfx pdf add` to queue pages.", p)})
 		}
 		if len(pages) > 20 {
-			return reply(ctx, command.Reply{Text: "Queued PDF limit reached (max 20 pages). Run `!fx pdf build` now."})
+			return reply(ctx, command.Reply{Text: fmt.Sprintf("Queued PDF limit reached (max 20 pages). Run `%sfx pdf build` now.", p)})
 		}
 		encoded, err := json.Marshal(pages)
 		if err != nil {
@@ -643,6 +703,7 @@ func handleFXPDF(ctx context.Context, msg command.Message, args []string, reply 
 			Data:     pdfBytes,
 			MIMEType: "application/pdf",
 			FileName: "sonicos.pdf",
+			Caption:  fmt.Sprintf("> *Pages:* %d", len(pages)),
 			Title:    fmt.Sprintf("Sonicos PDF (%d page(s))", len(pages)),
 		},
 	})
@@ -692,7 +753,7 @@ func handleFXMix(ctx context.Context, msg command.Message, args []string, reply 
 	if err != nil {
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("❌ %v", err)})
 	}
-	return sendFXResult(ctx, res, reply)
+	return sendFXResult(ctx, res, "mix", reply)
 }
 
 func stickerToPNGAttachment(ctx context.Context, att command.Attachment) command.Attachment {
@@ -707,7 +768,7 @@ func stickerToPNGAttachment(ctx context.Context, att command.Attachment) command
 	return att
 }
 
-func sendFXResult(ctx context.Context, res media.FXResult, reply command.ReplyFunc) error {
+func sendFXResult(ctx context.Context, res media.FXResult, preset string, reply command.ReplyFunc) error {
 	switch res.Kind {
 	case "audio":
 		return reply(ctx, command.Reply{
@@ -719,12 +780,14 @@ func sendFXResult(ctx context.Context, res media.FXResult, reply command.ReplyFu
 	case "video":
 		return reply(ctx, command.Reply{
 			Video: &command.VideoReply{
-				Data: res.Data,
+				Caption: fmt.Sprintf("> *Edit:* %s", preset),
+				Data:    res.Data,
 			},
 		})
 	case "image":
 		return reply(ctx, command.Reply{
 			Image: &command.ImageReply{
+				Caption:  fmt.Sprintf("> *Edit:* %s", preset),
 				Data:     res.Data,
 				MIMEType: res.MIMEType,
 			},
@@ -732,6 +795,7 @@ func sendFXResult(ctx context.Context, res media.FXResult, reply command.ReplyFu
 	default:
 		return reply(ctx, command.Reply{
 			Document: &command.DocumentReply{
+				Caption:  fmt.Sprintf("> *Edit:* %s", preset),
 				Data:     res.Data,
 				MIMEType: res.MIMEType,
 				FileName: res.FileName,

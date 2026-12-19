@@ -1,41 +1,24 @@
 package whatsapp
 
 import (
+	"context"
+	"database/sql"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
-	waBinary "github.com/polymorfa/hypermeow/binary"
+	"github.com/SafwanGanz/Sonicos/internal/queue"
+	_ "github.com/mattn/go-sqlite3"
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 	"github.com/polymorfa/hypermeow/proto/waWa6"
+	"github.com/polymorfa/hypermeow/proto/waWeb"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/hypermeow/types/events"
 	"github.com/polymorfa/hypermeow/util/keys"
 	"google.golang.org/protobuf/proto"
 )
-
-func TestBuildCallUnmuteNode(t *testing.T) {
-	creator := types.NewJID("15550000001", types.HiddenUserServer)
-	node, err := buildCallUnmuteNode("call-id", creator, "request-id")
-	if err != nil {
-		t.Fatalf("build unmute node: %v", err)
-	}
-	if node.Tag != "call" || node.Attrs["to"] != types.NewJID("call-id", "call") || node.Attrs["id"] != "request-id" {
-		t.Fatalf("unexpected call wrapper: %+v", node)
-	}
-
-	children, ok := node.Content.([]waBinary.Node)
-	if !ok || len(children) != 1 {
-		t.Fatalf("expected one mute action, got %#v", node.Content)
-	}
-	action := children[0]
-	if action.Tag != "mute_v2" ||
-		action.Attrs["call-id"] != "call-id" ||
-		action.Attrs["call-creator"] != creator ||
-		action.Attrs["mute-state"] != "0" {
-		t.Fatalf("unexpected unmute action: %+v", action)
-	}
-}
 
 func TestShouldIgnoreIncomingMessageSkewAndOfflineExpiry(t *testing.T) {
 	base := time.Date(2026, 12, 3, 8, 0, 0, 0, time.UTC)
@@ -144,5 +127,234 @@ func TestHandleEventRemembersOfflineViewOnceWithoutExecuting(t *testing.T) {
 	cached, ok := b.voCache.Lookup(t.Context(), nil, chat.String(), "", "vo-offline-1")
 	if !ok || cached.GetImageMessage().GetDirectPath() != "/v/t62/offline-vo" {
 		t.Fatalf("expected offline view-once to be cached in voCache, ok=%v cached=%+v", ok, cached)
+	}
+}
+
+func openBotTestQueue(t *testing.T) (*sql.DB, *queue.Queue) {
+	t.Helper()
+	db, err := sql.Open("sqlite3", ":memory:")
+	if err != nil {
+		t.Fatalf("open sqlite3: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	q, err := queue.New(context.Background(), db, "sqlite3", logger)
+	if err != nil {
+		t.Fatalf("queue.New: %v", err)
+	}
+	return db, q
+}
+
+func TestHandleEventSkipsSKDMAndDeliversRealGroupMessage(t *testing.T) {
+	now := time.Date(2026, 12, 16, 18, 0, 0, 0, time.UTC)
+	db, q := openBotTestQueue(t)
+	b := &Bot{
+		queue:       make(chan *events.Message, 8),
+		jobs:        q,
+		logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+		acceptAfter: now.Add(-time.Minute),
+		now:         func() time.Time { return now },
+	}
+	handle := b.handleEvent(t.Context())
+	groupJID := types.NewJID("1203639999", types.GroupServer)
+	senderJID := types.NewJID("181729092481146", types.HiddenUserServer)
+
+	// 1. SKDM-only pkmsg sibling arrives first with same message ID.
+	skdmOnly := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: groupJID, Sender: senderJID, IsGroup: true},
+			ID:            "msg-1",
+			Timestamp:     now,
+		},
+		Message: &waE2E.Message{
+			SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{
+				GroupID:                             proto.String(groupJID.String()),
+				AxolotlSenderKeyDistributionMessage: []byte{1, 2, 3},
+			},
+			MessageContextInfo: &waE2E.MessageContextInfo{},
+		},
+	}
+	handle(skdmOnly)
+
+	if len(b.queue) != 0 {
+		t.Fatalf("expected SKDM-only event not to enqueue, got len=%d", len(b.queue))
+	}
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sonicos_message_jobs WHERE chat_jid = ? AND message_id = ?`, groupJID.String(), "msg-1").Scan(&count); err != nil {
+		t.Fatalf("query message jobs: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected SKDM-only event not to claim sonicos_message_jobs slot, got count=%d", count)
+	}
+
+	// 2. Sibling skmsg command with the SAME (groupJID, "msg-1") arrives next.
+	realCmd := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: groupJID, Sender: senderJID, IsGroup: true},
+			ID:            "msg-1",
+			Timestamp:     now,
+		},
+		Message: &waE2E.Message{
+			Conversation: proto.String("dl https://example.com"),
+		},
+	}
+	handle(realCmd)
+
+	if len(b.queue) != 1 {
+		t.Fatalf("expected real sibling command to enqueue, got len=%d", len(b.queue))
+	}
+	delivered := <-b.queue
+	if delivered.Message.GetConversation() != "dl https://example.com" {
+		t.Fatalf("unexpected delivered message: %+v", delivered.Message)
+	}
+
+	// 3. Non-revoke / non-edit ProtocolMessage must also be ignored and not claim slot.
+	protoOnly := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: groupJID, Sender: senderJID, IsGroup: true},
+			ID:            "msg-2",
+			Timestamp:     now,
+		},
+		Message: &waE2E.Message{
+			ProtocolMessage: &waE2E.ProtocolMessage{
+				Type: waE2E.ProtocolMessage_EPHEMERAL_SETTING.Enum(),
+			},
+		},
+	}
+	handle(protoOnly)
+	if len(b.queue) != 0 {
+		t.Fatalf("expected non-actionable ProtocolMessage not to enqueue, got len=%d", len(b.queue))
+	}
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sonicos_message_jobs WHERE chat_jid = ? AND message_id = ?`, groupJID.String(), "msg-2").Scan(&count); err != nil {
+		t.Fatalf("query msg-2: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected ProtocolMessage not to claim sonicos_message_jobs slot, got count=%d", count)
+	}
+
+	// 4. Combined event carrying both SKDM and Conversation MUST be delivered.
+	combined := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: groupJID, Sender: senderJID, IsGroup: true},
+			ID:            "msg-3",
+			Timestamp:     now,
+		},
+		Message: &waE2E.Message{
+			SenderKeyDistributionMessage: &waE2E.SenderKeyDistributionMessage{
+				GroupID:                             proto.String(groupJID.String()),
+				AxolotlSenderKeyDistributionMessage: []byte{4, 5, 6},
+			},
+			Conversation: proto.String("help"),
+		},
+	}
+	handle(combined)
+	if len(b.queue) != 1 {
+		t.Fatalf("expected combined SKDM+Conversation event to enqueue, got len=%d", len(b.queue))
+	}
+}
+
+func TestHandlePlaceholderResendDeliversLiveCommand(t *testing.T) {
+	now := time.Date(2026, 12, 16, 18, 5, 0, 0, time.UTC)
+	b := &Bot{
+		queue:       make(chan *events.Message, 4),
+		acceptAfter: now.Add(-time.Minute),
+		now:         func() time.Time { return now },
+	}
+	chat := types.NewJID("1203639999", types.GroupServer)
+	sender := types.NewJID("181729092481146", types.HiddenUserServer)
+
+	fresh := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: true},
+			ID:            "pdo-live-1",
+			Timestamp:     now.Add(-5 * time.Second),
+		},
+		SourceWebMsg:         &waWeb.WebMessageInfo{},
+		UnavailableRequestID: "req-live-1",
+		Message:              &waE2E.Message{Conversation: proto.String("!ping")},
+	}
+	b.handlePlaceholderResend(t.Context(), fresh)
+
+	if len(b.queue) != 1 {
+		t.Fatalf("expected fresh placeholder resend to enqueue, got len=%d", len(b.queue))
+	}
+	enqueued := <-b.queue
+	if enqueued.UnavailableRequestID != "" || enqueued.SourceWebMsg != nil {
+		t.Fatalf("expected resend/web markers cleared, got reqID=%q web=%v", enqueued.UnavailableRequestID, enqueued.SourceWebMsg)
+	}
+	if decoded, ok := DecodeMessage(nil, enqueued); !ok || decoded.Text != "!ping" {
+		t.Fatalf("expected DecodeMessage to accept recovered command, got ok=%v text=%q", ok, decoded.Text)
+	}
+
+	// Old placeholder (> 2m old, even if within acceptAfter) must NOT be delivered.
+	b.acceptAfter = now.Add(-10 * time.Minute)
+	tooOld := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: true},
+			ID:            "pdo-old-1",
+			Timestamp:     now.Add(-3 * time.Minute),
+		},
+		SourceWebMsg:         &waWeb.WebMessageInfo{},
+		UnavailableRequestID: "req-old-1",
+		Message:              &waE2E.Message{Conversation: proto.String("!ping")},
+	}
+	b.handlePlaceholderResend(t.Context(), tooOld)
+	if len(b.queue) != 0 {
+		t.Fatalf("expected old placeholder resend not to enqueue, got len=%d", len(b.queue))
+	}
+
+	// Pre-connect placeholder must NOT be delivered.
+	b.acceptAfter = now
+	preConnect := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: true},
+			ID:            "pdo-pre-1",
+			Timestamp:     now.Add(-30 * time.Second),
+		},
+		SourceWebMsg:         &waWeb.WebMessageInfo{},
+		UnavailableRequestID: "req-pre-1",
+		Message:              &waE2E.Message{Conversation: proto.String("!ping")},
+	}
+	b.handlePlaceholderResend(t.Context(), preConnect)
+	if len(b.queue) != 0 {
+		t.Fatalf("expected pre-connect placeholder resend not to enqueue, got len=%d", len(b.queue))
+	}
+}
+
+func TestSweepOnceSkipsWhenDisconnected(t *testing.T) {
+	db, q := openBotTestQueue(t)
+	evt := &events.Message{
+		Info: types.MessageInfo{
+			MessageSource: types.MessageSource{
+				Chat:    types.NewJID("1203639999", types.GroupServer),
+				Sender:  types.NewJID("181729092481146", types.HiddenUserServer),
+				IsGroup: true,
+			},
+			ID:        "pending-1",
+			Timestamp: time.Now().UTC(),
+		},
+		Message: &waE2E.Message{Conversation: proto.String("!ping")},
+	}
+	inserted, err := q.Enqueue(t.Context(), evt)
+	if err != nil || !inserted {
+		t.Fatalf("q.Enqueue: inserted=%v err=%v", inserted, err)
+	}
+
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	b := &Bot{
+		jobs:    q,
+		jobProc: queue.NewProcessor(q, func(context.Context, *events.Message) error { t.Fatal("handler must not run while disconnected"); return nil }, logger),
+		workers: 2,
+		logger:  logger,
+	}
+	b.sweepOnce(t.Context())
+
+	var status string
+	var attempts int
+	if err := db.QueryRow(`SELECT status, attempts FROM sonicos_message_jobs WHERE message_id = 'pending-1'`).Scan(&status, &attempts); err != nil {
+		t.Fatalf("query pending job: %v", err)
+	}
+	if status != "pending" || attempts != 0 {
+		t.Fatalf("expected job to stay pending(0) while disconnected, got %s(%d)", status, attempts)
 	}
 }

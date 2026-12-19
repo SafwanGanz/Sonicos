@@ -20,6 +20,7 @@ func (b *Bot) dispatchDueReminders(ctx context.Context) {
 		return
 	}
 	b.dispatchDueScheduledActions(ctx)
+ b.dispatchRules(ctx)
 	reminders, err := b.moderation.PopDueReminders(ctx, time.Now().Unix(), 20)
 	if err != nil {
 		if b.logger != nil {

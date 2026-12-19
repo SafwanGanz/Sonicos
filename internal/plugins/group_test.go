@@ -69,7 +69,6 @@ func TestGroupInfoReturnsBannerAndStructuredCaption(t *testing.T) {
 		"> *Add Members:* Admins only  ·  *Disappearing:* 24 hours",
 		"── *Description* ──",
 		"> Build fast, ship clean.",
-		"`■ SONICOS`",
 	} {
 		if !strings.Contains(caption, want) {
 			t.Fatalf("expected !groupinfo caption to contain %q, got:\n%s", want, caption)

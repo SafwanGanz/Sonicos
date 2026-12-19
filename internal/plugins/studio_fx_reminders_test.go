@@ -126,3 +126,24 @@ func TestMediaFXPDFSingleAndMultiPage(t *testing.T) {
 		t.Fatalf("expected 2-page PDF document, got docs=%d", len(docReplies))
 	}
 }
+
+func TestStudioPhotoShortcuts(t *testing.T) {
+	msg := command.Message{Chat: "group@g.us", Sender: "user@s.whatsapp.net", ModerationStore: openAccessTestStore(t), QuotedMedia: staticMediaSource{att: command.Attachment{Kind: command.MediaImage, MIMEType: "image/png", Data: tinyTestPNGBytes()}}}
+	for _, input := range []string{"meme Hi | Hello", "watermark Local", "palette", "collage", "collage", "collage", "collage clear"} {
+		msg.Text = botPrefix() + input
+		_, args, _ := command.ParseArgs(msg.Text, botPrefix())
+		var got command.Reply
+		if err := mediaFXCmd(t.Context(), msg, args, func(_ context.Context, r command.Reply) error { got = r; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if got.Image == nil {
+			if input == "collage" && strings.Contains(got.Text, "saved") || input == "collage clear" && strings.Contains(got.Text, "Cleared") {
+				continue
+			}
+			t.Fatal(input, got.Text)
+		}
+		if _, format, e := image.DecodeConfig(bytes.NewReader(got.Image.Data)); e != nil || format != "jpeg" {
+			t.Fatal(input, format, e)
+		}
+	}
+}

@@ -142,8 +142,8 @@ func TestTier1ModerationWarnAntiTagAntiForeignAndGuards(t *testing.T) {
 		GroupService:    grp,
 		ModerationStore: store,
 	}
-	if err := watchBannedStickers(ctx, spamMsg, func(_ context.Context, r command.Reply) error { last = r; return nil }); err != nil {
-		t.Fatalf("watchBannedStickers anti-tag: %v", err)
+	if _, err := moderateGroup(ctx, spamMsg, func(_ context.Context, r command.Reply) error { last = r; return nil }); err != nil {
+		t.Fatalf("moderateGroup anti-tag: %v", err)
 	}
 	if len(grp.revoked) != 1 || grp.revoked[0] != "tag-msg-1" {
 		t.Fatalf("expected mass-tag message revoked, got %v", grp.revoked)

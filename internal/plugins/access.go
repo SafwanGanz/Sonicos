@@ -86,7 +86,7 @@ func modeCmd(ctx context.Context, msg command.Message, args []string, reply comm
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"*BOT ACCESS MODE*\n%s\n\n> *Mode:* %s\n> *Info:* %s\n> *Owners:* %d  ·  *Sudo Numbers:* %d\n\n`■ SONICOS · CONTROL`",
+				"*BOT ACCESS MODE*\n%s\n\n> *Mode:* %s\n> *Info:* %s\n> *Owners:* %d  ·  *Sudo Numbers:* %d",
 				helpMenuRule, cur, desc, len(owner.List()), len(owner.SudoList()),
 			),
 		})
@@ -391,7 +391,7 @@ func botToggleCmd(ctx context.Context, msg command.Message, args []string, reply
 		}
 		return reply(ctx, command.Reply{
 			Text: fmt.Sprintf(
-				"*BOT CHAT STATUS*\n%s\n\n> *Chat Type:* %s\n> *Bot Here:* %s\n> *Access Here:* %s\n> *Global Mode:* %s\n\n_Run `%sbotstatus` to see all groups (public, private, on, off)._\n\n`■ SONICOS · CONTROL`",
+				"*BOT CHAT STATUS*\n%s\n\n> *Chat Type:* %s\n> *Bot Here:* %s\n> *Access Here:* %s\n> *Global Mode:* %s\n\n_Run `%sbotstatus` to see all groups (public, private, on, off)._",
 				helpMenuRule, scope, boolLabel(enabled, "ON", "OFF"), accessHere, strings.ToUpper(owner.Mode()), botPrefix(),
 			),
 		})
@@ -1021,13 +1021,13 @@ func toggleCommandCmd(ctx context.Context, msg command.Message, args []string, r
 	if len(args) == 0 || strings.EqualFold(args[0], "list") || strings.EqualFold(args[0], "status") {
 		if len(cfg.DisabledCommands) == 0 {
 			return reply(ctx, command.Reply{
-				Text: fmt.Sprintf("All commands are currently *enabled* in this group.\nToggle one: `%stoggle <command> [on|off]`", p),
+				Text: fmt.Sprintf("> *Commands:* All enabled in this group\n> *Toggle:* %stoggle <command> [on|off]", p),
 			})
 		}
 		sorted := append([]string(nil), cfg.DisabledCommands...)
 		sort.Strings(sorted)
 		return reply(ctx, command.Reply{
-			Text: fmt.Sprintf("🚫 *Disabled Commands (%d):* `%s`\nRe-enable: `%stoggle <cmd> on`", len(sorted), strings.Join(sorted, "`, `"), p),
+			Text: fmt.Sprintf("> *Disabled Commands (%d):* `%s`\n> *Re-enable:* %stoggle <cmd> on", len(sorted), strings.Join(sorted, "`, `"), p),
 		})
 	}
 

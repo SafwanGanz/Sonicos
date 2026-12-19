@@ -66,7 +66,6 @@ func TestGitCommandAlwaysReturnsBannerAndFormattedCaption(t *testing.T) {
 		"- *Safwan Ganz* — _Creator & Lead Dev_",
 		"Arshad Rafi",
 		"Modder SoulKid",
-		"■ SONICOS",
 	} {
 		if !strings.Contains(caption, want) {
 			t.Fatalf("expected !git caption to contain %q, got:\n%s", want, caption)

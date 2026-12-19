@@ -110,11 +110,11 @@ RETURNING attempts`, tableName)),
 }
 
 // Complete marks a job as successfully processed.
-func (q *Queue) Complete(ctx context.Context, chatJID, messageID string) error {
+func (q *Queue) Complete(ctx context.Context, chatJID, messageID string, attempt int) error {
 	now := q.now()
 	_, err := q.db.ExecContext(ctx, q.rebind(fmt.Sprintf(
-		"UPDATE %s SET status = 'completed', locked_at = NULL, updated_at = ? WHERE chat_jid = ? AND message_id = ?", tableName)),
-		now.UnixMilli(), chatJID, messageID)
+		"UPDATE %s SET status = 'completed', payload = ?, last_error = NULL, locked_at = NULL, updated_at = ? WHERE chat_jid = ? AND message_id = ? AND status = 'processing' AND attempts = ?", tableName)),
+		[]byte{}, now.UnixMilli(), chatJID, messageID, attempt)
 	return err
 }
 
@@ -135,13 +135,14 @@ func (q *Queue) Fail(ctx context.Context, chatJID, messageID string, attempts, m
 	availableAt := now.Add(backoff(attempts)).UnixMilli()
 	if permanent {
 		status = "failed"
+		message = "" // External errors may echo message content.
 		availableAt = now.UnixMilli()
 	}
 	_, err := q.db.ExecContext(ctx, q.rebind(fmt.Sprintf(`
 UPDATE %s
-SET status = ?, available_at = ?, locked_at = NULL, last_error = ?, updated_at = ?
-WHERE chat_jid = ? AND message_id = ? AND status = 'processing'`, tableName)),
-		status, availableAt, message, now.UnixMilli(), chatJID, messageID)
+SET payload = CASE WHEN ? = 1 THEN ? ELSE payload END, status = ?, available_at = ?, locked_at = NULL, last_error = ?, updated_at = ?
+WHERE chat_jid = ? AND message_id = ? AND status = 'processing' AND attempts = ?`, tableName)),
+		boolToInt(permanent), []byte{}, status, availableAt, message, now.UnixMilli(), chatJID, messageID, attempts)
 	return err
 }
 
@@ -158,7 +159,7 @@ func (q *Queue) ClaimNext(ctx context.Context, limit int) ([]Job, error) {
 	if _, err := q.db.ExecContext(ctx, q.rebind(fmt.Sprintf(`
 UPDATE %s SET status = 'pending', locked_at = NULL, available_at = ?, updated_at = ?
 WHERE status = 'processing' AND locked_at IS NOT NULL AND locked_at < ?`, tableName)),
-		now.UnixMilli(), now.UnixMilli(), now.Add(-StuckAfter).UnixMilli()); err != nil {
+		now.UnixMilli(), now.UnixMilli(), now.Add(-q.lease).UnixMilli()); err != nil {
 		return nil, fmt.Errorf("reset stuck message jobs: %w", err)
 	}
 	if q.driver == "pgx" {

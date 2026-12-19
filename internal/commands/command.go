@@ -80,6 +80,7 @@ type ModerationStore interface {
 }
 
 type GroupConfig struct {
+	CommunityEnabled     bool     `json:"community_enabled"`
 	BotEnabled           bool     `json:"bot_enabled"`
 	ModerationEnabled    bool     `json:"moderation_enabled"`
 	AdminOnlyCommands    bool     `json:"admin_only_commands"`
@@ -231,6 +232,7 @@ type PollVote struct {
 }
 
 type Message struct {
+	SupportsMessageEdits      bool
 	ID                        string
 	Chat                      string
 	ChatAlt                   string
@@ -244,6 +246,9 @@ type Message struct {
 	MentionedJIDs             []string
 	QuotedSender              string
 	QuotedMessageID           string
+	QuotedMediaKind           MediaKind
+	InteractionOption         string
+	QuizPromptID              string
 	QuotedFromMe              bool
 	QuotedText                string
 	Sticker                   *StickerInfo
@@ -297,14 +302,16 @@ type Sticker struct {
 }
 
 type ImageReply struct {
-	Data     []byte
-	FilePath string
-	MIMEType string
-	Caption  string
-	Width    uint32
-	Height   uint32
-	Thumb    []byte
-	Mentions []string
+	// HelpMenuBody selects the interactive help card on WhatsApp. Caption holds the full directory.
+	HelpMenuBody string
+	Data         []byte
+	FilePath     string
+	MIMEType     string
+	Caption      string
+	Width        uint32
+	Height       uint32
+	Thumb        []byte
+	Mentions     []string
 }
 
 type AudioReply struct {
@@ -378,10 +385,22 @@ type AlbumItem struct {
 }
 
 type AlbumReply struct {
-	Items []AlbumItem
+	RequireAll bool
+	Items      []AlbumItem
+}
+
+// TextStatus creates a bot-owned status or edits the one identified by ID.
+type TextStatus struct {
+	ID     string
+	Text   string
+	OnSent func(string)
 }
 
 type Reply struct {
+	// VerbatimText preserves content such as extracted text and generated code.
+	VerbatimText    bool
+	OnTextSent      func(string) error
+	Status          *TextStatus
 	Text            string
 	Mentions        []string
 	Reaction        string
@@ -463,16 +482,25 @@ type PollHandler func(context.Context, Message, ReplyFunc) error
 type ReplyFunc func(context.Context, Reply) error
 
 type Command struct {
-	Name        string
-	Aliases     []string
-	Category    string
-	Description string
-	Permission  string
-	Hidden      bool
-	Handler     Handler
+	Name         string
+	Aliases      []string
+	Category     string
+	Description  string
+	Permission   string
+	ReplySection string
+	Hidden       bool
+	Handler      Handler
 }
 
+// GroupGuard returns true when moderation has consumed the message.
+type GroupGuard func(context.Context, Message, ReplyFunc) (bool, error)
+
+// InteractionResolver recognizes a quoted answer or poll vote and routes it
+// through the same permission checks as an explicitly typed command.
+type InteractionResolver func(context.Context, Message, string) (Message, bool, error)
 type Registry struct {
+	interactions []InteractionResolver
+	guard        GroupGuard
 	mu           sync.RWMutex
 	commands     map[string]Command
 	watchers     []Watcher
@@ -480,8 +508,37 @@ type Registry struct {
 	pollHandlers []PollHandler
 }
 
+func (r *Registry) RegisterInteraction(f InteractionResolver) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.interactions = append(r.interactions, f)
+}
+func (r *Registry) resolveInteraction(ctx context.Context, m Message, prefix string) (Message, bool, error) {
+	r.mu.RLock()
+	resolvers := append([]InteractionResolver(nil), r.interactions...)
+	r.mu.RUnlock()
+	for _, resolve := range resolvers {
+		resolved, ok, err := resolve(ctx, m, prefix)
+		if ok || err != nil {
+			return resolved, ok, err
+		}
+	}
+	return m, false, nil
+}
 func NewRegistry() *Registry {
 	return &Registry{commands: make(map[string]Command)}
+}
+
+func (r *Registry) SetGroupGuard(g GroupGuard) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.guard = g
+}
+
+func (r *Registry) groupGuard() GroupGuard {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.guard
 }
 
 func (r *Registry) Watch(w Watcher) {
@@ -574,7 +631,7 @@ func (r *Registry) Dispatch(ctx context.Context, prefix string, msg Message, rep
 	if !exists {
 		return false, nil
 	}
-	return true, cmd.Handler(ctx, msg, args, reply)
+	return true, cmd.Handler(ctx, msg, args, cmd.StyleReply(reply))
 }
 
 func (r *Registry) Lookup(name string) (Command, bool) {
