@@ -154,7 +154,8 @@ func (b *Bot) SetModerationStore(store command.ModerationStore) {
 }
 
 func whatsmeowCallLogger(_ *slog.Logger) zerolog.Logger {
-	return zerolog.New(os.Stdout).With().Timestamp().Logger().Level(zerolog.DebugLevel)
+	zl := zerolog.New(os.Stdout).With().Timestamp().Logger()
+	return zl.Level(zerolog.WarnLevel)
 }
 
 func (b *Bot) SetMessageQueue(q *queue.Queue) {
@@ -424,21 +425,12 @@ func NewBot(store *sqlstore.Container, processor *command.Processor, workers, qu
 		return nil, fmt.Errorf("load WhatsApp device: %w", err)
 	}
 
-	client := whatsmeow.NewClient(device, waLog.Stdout("whatsmeow", "INFO", false))
+	client := whatsmeow.NewClient(device, waLog.Stdout("whatsmeow", "WARN", false))
 	client.EnableAutoReconnect = true
 	client.InitialAutoReconnect = true
 	client.GetClientPayload = func() *waWa6.ClientPayload {
 		return loginClientPayload(device)
 	}
-
-	// Diagnostic: log every call-related event the client receives so we can see
-	// what a group voice chat actually emits.
-	client.AddEventHandler(func(evt any) {
-		name := fmt.Sprintf("%T", evt)
-		if strings.Contains(name, "Call") {
-			slog.Info("raw call event", "type", name)
-		}
-	})
 
 	// meowcaller must wrap the client before it connects so call event handlers
 	// are installed before the receive loop starts.
@@ -447,9 +439,31 @@ func NewBot(store *sqlstore.Container, processor *command.Processor, workers, qu
 
 	now := time.Now().UTC()
 	sendFn := func(ctx context.Context, chat types.JID, msg *waE2E.Message) (*whatsmeow.SendResponse, error) {
+		from := "bot"
+		if device.ID != nil {
+			from = device.ID.ToNonAD().String()
+		}
+		kind, preview := messageLogSummary(msg)
 		resp, err := client.SendMessage(ctx, chat, msg)
 		if err != nil {
+			if logger != nil {
+				logger.Error("❌ message send failed",
+					"from", from,
+					"to", chat.ToNonAD().String(),
+					"type", kind,
+					"text", preview,
+					"reason", err,
+				)
+			}
 			return nil, err
+		}
+		if logger != nil {
+			logger.Info("📤 outgoing message",
+				"from", from,
+				"to", chat.ToNonAD().String(),
+				"type", kind,
+				"text", preview,
+			)
 		}
 		return &resp, nil
 	}
@@ -498,7 +512,6 @@ func (b *Bot) Run(ctx context.Context) error {
 	pool.Start(workerCtx, (&workers.Worker[*events.Message]{
 		Queue:  b.queue,
 		Handle: b.processJob,
-		Logger: b.logger,
 	}).Run)
 
 	if b.autoApproveRequests && len(b.blockedNumbers) > 0 {
@@ -564,6 +577,9 @@ func (b *Bot) handleEvent(ctx context.Context) whatsmeow.EventHandler {
 				}
 				return
 			}
+			if isNonActionableProtocolEvent(evt) {
+				return
+			}
 			if targetChat, targetMsgID, isRevoke := isRevokeProtocolMessage(evt); isRevoke {
 				go b.handleIncomingRevoke(ctx, evt, targetChat, targetMsgID)
 				return
@@ -572,18 +588,60 @@ func (b *Bot) handleEvent(ctx context.Context) whatsmeow.EventHandler {
 				go b.handleIncomingEdit(ctx, evt, targetChat, targetMsgID, newText)
 				return
 			}
+			if b.logger != nil {
+				kind, preview := messageLogSummary(evt.Message)
+				b.logger.Info("📩 incoming message",
+					"from", evt.Info.Sender.ToNonAD().String(),
+					"to", evt.Info.Chat.ToNonAD().String(),
+					"type", kind,
+					"text", preview,
+					"message_id", string(evt.Info.ID),
+				)
+			}
 			b.rememberViewOnce(ctx, evt)
 			b.observeMessageForPrivacy(ctx, evt)
 			if b.enforceRestrictedMessage(ctx, evt) {
 				return
 			}
-			if b.logger != nil {
-				b.logger.Debug("received WhatsApp message", "chat", evt.Info.Chat.String(), "sender", evt.Info.Sender.String(), "message_id", evt.Info.ID)
-			}
 			b.deliverMessage(ctx, evt)
 		case *events.CallOffer:
 			if evt != nil {
 				go b.handleIncomingCallOffer(ctx, evt)
+			}
+		case *events.CallOfferNotice:
+			if evt != nil && b.logger != nil {
+				b.logger.Info("📞 incoming group call",
+					"from", callLogFrom(evt.BasicCallMeta),
+					"to", callLogTo(b, evt.BasicCallMeta),
+					"call_id", evt.CallID,
+					"media", evt.Media,
+					"type", evt.Type,
+				)
+			}
+		case *events.CallAccept:
+			if evt != nil && b.logger != nil {
+				b.logger.Info("📞 call accepted",
+					"from", callLogFrom(evt.BasicCallMeta),
+					"to", callLogTo(b, evt.BasicCallMeta),
+					"call_id", evt.CallID,
+				)
+			}
+		case *events.CallReject:
+			if evt != nil && b.logger != nil {
+				b.logger.Info("📵 call rejected",
+					"from", callLogFrom(evt.BasicCallMeta),
+					"to", callLogTo(b, evt.BasicCallMeta),
+					"call_id", evt.CallID,
+				)
+			}
+		case *events.CallTerminate:
+			if evt != nil && b.logger != nil {
+				b.logger.Info("📴 call ended",
+					"from", callLogFrom(evt.BasicCallMeta),
+					"to", callLogTo(b, evt.BasicCallMeta),
+					"call_id", evt.CallID,
+					"reason", evt.Reason,
+				)
 			}
 		case *events.UndecryptableMessage:
 			b.handleUndecryptableMessage(ctx, evt)
@@ -707,9 +765,15 @@ func (b *Bot) deliverMessage(ctx context.Context, evt *events.Message) {
 
 	inserted, err := b.jobs.EnqueueAndClaim(ctx, evt)
 	if err != nil {
-		b.logger.Error("persist incoming message failed", "chat", evt.Info.Chat.String(), "message_id", evt.Info.ID, "error", err)
+		b.logger.Error("❌ persist incoming message failed",
+			"from", evt.Info.Sender.ToNonAD().String(),
+			"to", evt.Info.Chat.ToNonAD().String(),
+			"message_id", evt.Info.ID,
+			"reason", err,
+		)
 		return
 	}
+
 	if !inserted {
 		return
 	}
@@ -733,6 +797,26 @@ func (b *Bot) deliverMessage(ctx context.Context, evt *events.Message) {
 			b.logger.Debug("message persisted; awaiting sweeper pickup", "chat", evt.Info.Chat.String(), "message_id", evt.Info.ID)
 		}
 	}
+}
+
+func callLogFrom(meta types.BasicCallMeta) string {
+	if !meta.CallCreator.IsEmpty() {
+		return meta.CallCreator.String()
+	}
+	if !meta.From.IsEmpty() {
+		return meta.From.String()
+	}
+	return "unknown"
+}
+
+func callLogTo(bot *Bot, meta types.BasicCallMeta) string {
+	if !meta.GroupJID.IsEmpty() {
+		return meta.GroupJID.String()
+	}
+	if bot != nil && bot.client != nil && bot.client.Store != nil && bot.client.Store.ID != nil {
+		return bot.client.Store.ID.ToNonAD().String()
+	}
+	return "bot"
 }
 
 func (b *Bot) sweepOnce(ctx context.Context) {
@@ -760,7 +844,12 @@ func (b *Bot) sweepOnce(ctx context.Context) {
 		go func(job queue.Job) {
 			defer func() { <-sem }()
 			if err := b.jobProc.ProcessClaimed(ctx, job); err != nil && b.logger != nil {
-				b.logger.Error("recovered job processing failed", "chat", job.ChatJID, "message_id", job.MessageID, "error", err)
+				b.logger.Error("❌ recovered message processing failed",
+					"from", job.SenderJID,
+					"to", job.ChatJID,
+					"message_id", job.MessageID,
+					"reason", err,
+				)
 			}
 		}(job)
 	}

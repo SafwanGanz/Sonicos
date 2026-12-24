@@ -21,7 +21,7 @@ FROM debian:bookworm-slim
 #  - yt-dlp: !mp3/!mp4/!dl media downloads
 #  - gallery-dl: !dl/!ig/!story images, carousels, and Instagram stories
 #  - ca-certificates: outbound TLS (Supabase, WhatsApp, media sites)
-#  - Node.js 22 + bgutil-ytdlp-pot-provider: YouTube PO-token (bot-check bypass)
+#  - Node.js 22 + bgutil-ytdlp-pot-provider: YouTube PO-token support (may help with bot checks)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates ffmpeg python3 python3-venv python3-dev libffi-dev \
     build-essential curl gnupg git \
@@ -36,8 +36,8 @@ ENV PATH="$VIRTUAL_ENV/bin:$PATH"
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
     && pip install --no-cache-dir --prefer-binary edge-tts "yt-dlp[default,curl-cffi]" gallery-dl bgutil-ytdlp-pot-provider
 
-# bgutil PO-token provider (script mode) so yt-dlp can bypass YouTube's
-# "Sign in to confirm you're not a bot" on datacenter IPs (Railway).
+# bgutil PO-token provider (script mode). Tokens can help with bot checks, but
+# do not guarantee access from datacenter IPs; some deployments need cookies.
 RUN git clone --single-branch --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil \
     && cd /opt/bgutil/server && npm ci && npx tsc
 
@@ -56,6 +56,9 @@ ENV COMMAND_TIMEOUT=300s
 ENV LOG_LEVEL=info
 ENV FFMPEG_PATH=ffmpeg
 ENV BGUTIL_POT_HOME=/opt/bgutil/server
+# Optional read-only bind mount for Netscape-format site cookies. Never bake
+# cookie contents into the image; Railway can continue using COOKIES_B64.
+ENV COOKIES_FILE=/run/secrets/media-cookies.txt
 
 EXPOSE 8080
 

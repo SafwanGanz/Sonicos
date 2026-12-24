@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"os"
 	"time"
 
 	"github.com/SafwanGanz/Sonicos/internal/api"
@@ -15,6 +14,7 @@ import (
 	"github.com/SafwanGanz/Sonicos/internal/functions/ai"
 	"github.com/SafwanGanz/Sonicos/internal/functions/moderation"
 	"github.com/SafwanGanz/Sonicos/internal/functions/privacy"
+	"github.com/SafwanGanz/Sonicos/internal/observability"
 	"github.com/SafwanGanz/Sonicos/internal/observability/audit"
 	"github.com/SafwanGanz/Sonicos/internal/owner"
 	_ "github.com/SafwanGanz/Sonicos/internal/plugins"
@@ -46,7 +46,7 @@ func Bootstrap(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel(cfg.LogLevel)}))
+	logger := observability.NewLogger(cfg.LogLevel)
 	slog.SetDefault(logger)
 
 	owner.Set(cfg.OwnerJIDs)
@@ -178,11 +178,17 @@ func (a *App) buildServer() *http.Server {
 func (a *App) newServer(handler http.Handler) *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", http.MethodGet)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		if a.db == nil || a.db.PingContext(r.Context()) != nil {
 			http.Error(w, "not ready", http.StatusServiceUnavailable)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ready"))
 	})
 	mux.Handle("/", handler)
 
@@ -192,18 +198,5 @@ func (a *App) newServer(handler http.Handler) *http.Server {
 		ReadTimeout:       15 * time.Second,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
-	}
-}
-
-func logLevel(value string) slog.Level {
-	switch value {
-	case "debug":
-		return slog.LevelDebug
-	case "warn", "warning":
-		return slog.LevelWarn
-	case "error":
-		return slog.LevelError
-	default:
-		return slog.LevelInfo
 	}
 }

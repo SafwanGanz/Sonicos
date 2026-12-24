@@ -555,9 +555,6 @@ func (b *Bot) handleIncomingCallOffer(ctx context.Context, evt *events.CallOffer
 		return
 	}
 	cfg := privacy.Default().Config()
-	if !cfg.AntiCallEnabled {
-		return
-	}
 	callFrom := evt.CallCreator
 	if callFrom.IsEmpty() {
 		callFrom = evt.From
@@ -565,16 +562,35 @@ func (b *Bot) handleIncomingCallOffer(ctx context.Context, evt *events.CallOffer
 	if callFrom.IsEmpty() {
 		return
 	}
+	if !cfg.AntiCallEnabled {
+		if b.logger != nil {
+			b.logger.Info("📞 incoming call",
+				"from", callFrom.String(),
+				"to", callLogTo(b, evt.BasicCallMeta),
+				"call_id", evt.CallID,
+			)
+		}
+		return
+	}
 	callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	if err := b.client.RejectCall(callCtx, callFrom, evt.CallID); err != nil {
 		if b.logger != nil {
-			b.logger.Warn("anti-call reject failed", "from", callFrom.String(), "call_id", evt.CallID, "error", err)
+			b.logger.Error("❌ call rejection failed",
+				"from", callFrom.String(),
+				"to", callLogTo(b, evt.BasicCallMeta),
+				"call_id", evt.CallID,
+				"reason", err,
+			)
 		}
 		return
 	}
 	if b.logger != nil {
-		b.logger.Info("anti-call rejected incoming call", "from", callFrom.String(), "call_id", evt.CallID)
+		b.logger.Info("📵 incoming call blocked",
+			"from", callFrom.String(),
+			"to", callLogTo(b, evt.BasicCallMeta),
+			"call_id", evt.CallID,
+		)
 	}
 	replyText := strings.TrimSpace(cfg.AntiCallMessage)
 	if replyText == "" || !evt.GroupJID.IsEmpty() {

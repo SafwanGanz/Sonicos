@@ -42,8 +42,8 @@ Configuration is entirely environment-based. `.env.example` contains the full an
 | `AUTO_APPROVE_REQUESTS` | `false` | Auto-approve group join requests (`true`/`1`/`yes`). |
 | `BLOCKED_NUMBERS` | _(empty)_ | Comma-separated numbers to auto-reject. |
 | `CORS_ALLOWED_ORIGINS` | _(empty)_ | Extra allowed CORS origins (same-origin always allowed). |
-| `COOKIES_FILE` | _(empty)_ | Local path to a Netscape `cookies.txt` for Instagram stories/login-gated posts. |
-| `COOKIES_B64` | _(empty)_ | Base64-encoded `cookies.txt` (ideal for Railway/Heroku env vars). |
+| `COOKIES_FILE` | _(empty; Docker image uses `/run/secrets/media-cookies.txt`)_ | Path to a Netscape-format cookies file for login-gated Instagram or YouTube posts. |
+| `COOKIES_B64` | _(empty)_ | Base64-encoded Netscape `cookies.txt`; use as a runtime environment variable on Railway, Heroku, or a VM. |
 | `MEDIA_PROXY` | _(empty)_ | Optional HTTP/SOCKS5 proxy URL used only for media downloads (`yt-dlp`/`gallery-dl`). |
 | `TIKTOK_PROXY` | _(empty)_ | Optional proxy override for TikTok URLs when blocked locally by your ISP. |
 | `WHATSAPP_MEDIA_SOCKS5_PROXY` | _(empty)_ | Optional SOCKS5 proxy for WhatsApp voice-call media; the proxy must support UDP ASSOCIATE. |
@@ -70,6 +70,7 @@ On first start, scan the QR code from **WhatsApp → Linked devices**. The sessi
 
 - `!dl <url>` supports videos, music, image posts, carousels, and stories (with a one-shot WhatsApp Poll picker for multi-quality videos or multi-slide posts). `!mp4 <url>`, `!mp3 <url>`, `!ig <url>`, and `!story <username_or_url>` work as direct shortcuts.
 - **Instagram Stories & login-walled posts:** Export cookies from a secondary Instagram browser session to `cookies.txt` and set `COOKIES_FILE=./cookies.txt` in `.env` (or `COOKIES_B64` on Railway/Heroku).
+- **YouTube on datacenter VMs:** The Docker image includes the bgutil PO-token provider, but tokens do not guarantee access when YouTube flags the VM's outbound IP. If yt-dlp still asks you to sign in, provide a valid Netscape-format YouTube cookies file at runtime. Do not copy cookies into the Docker build or commit them.
 - **ISP-blocked sites (e.g. TikTok):** Either run a system VPN or set `TIKTOK_PROXY=socks5h://127.0.0.1:1080` (or `MEDIA_PROXY=...`) in `.env` to route only media downloads through a local proxy without affecting WhatsApp. (`socks5://` is automatically upgraded to `socks5h://` so DNS resolves remotely through the proxy.)
 
 Build a binary:
@@ -150,6 +151,20 @@ The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs i
 
 ---
 
+## Deploy on an Azure VM (Docker)
+
+The root `Dockerfile` is shared with Railway; its bgutil PO-token setup remains enabled for both. Rebuilding the image alone does not update a running container: recreate it with the same environment variables and persistent database/session storage.
+
+If YouTube still returns **“Sign in to confirm you're not a bot”**, provide cookies at runtime. The image defaults `COOKIES_FILE` to `/run/secrets/media-cookies.txt`; create a Netscape-format cookie file on the VM, restrict its permissions, and add this bind mount when creating the container:
+
+```sh
+-v /etc/sonicos/media-cookies.txt:/run/secrets/media-cookies.txt:ro
+```
+
+Alternatively, set `COOKIES_B64` in the container's runtime environment. Docker does not automatically pass the VM's `.env` file into a container; use `--env-file` or your Compose service's `env_file`. Treat cookies as account credentials, use a dedicated account, and never put them in the image or source control. PO tokens and cookies may still not work if YouTube blocks the VM's network/IP.
+
+---
+
 ## Web dashboard
 
 The embedded console is served at `/` on `$PORT`.
@@ -217,7 +232,7 @@ Your linked WhatsApp session lives in the database (a `whatsmeow_*` table in Pos
 - **Command timeout** — raise `COMMAND_TIMEOUT` (e.g. `90s`–`180s`) if large stickers/videos or TTS jobs time out on slow CPUs.
 - **ffmpeg** — media conversion is CPU-bound; a host with more cores handles sticker/TTS/download load better.
 - **Postgres pooler** — prefer the Session pooler (`5432`) for a persistent bot; the Transaction pooler (`6543`) works but is tuned for short queries.
-- **Logging** — use `LOG_LEVEL=warn` in production to reduce noise, `debug` when diagnosing.
+- **Logging** — console logs are concise, human-readable lines. Message logs include sender/recipient JIDs and a text preview capped at 120 characters; restrict access to logs because previews can contain private content. Use `LOG_LEVEL=warn` in production to reduce noise, `debug` when diagnosing.
 
 ---
 
@@ -239,7 +254,7 @@ Your linked WhatsApp session lives in the database (a `whatsmeow_*` table in Pos
 ## Monitoring and health
 
 - Use `GET /health` for HTTP liveness and `GET /ready` for database readiness. Railway uses `/ready`. Neither endpoint requires a paired WhatsApp account.
-- Watch the structured JSON logs for `WhatsApp connected`, pairing QR output, and any `level":"error"` lines.
+- Watch the console logs for `WhatsApp connected`, pairing QR output, message direction (`from`/`to`), call events, and error reasons.
 - The dashboard's overview shows connection status, uptime, and recent activity.
 
 ---

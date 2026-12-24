@@ -26,10 +26,21 @@ func (b *Bot) processJob(ctx context.Context, evt *events.Message) error {
 	if evt == nil || evt.Message == nil {
 		return nil
 	}
+	var err error
 	if b.jobProc == nil {
-		return b.processMessage(ctx, evt)
+		err = b.processMessage(ctx, evt)
+	} else {
+		err = b.jobProc.ProcessPreClaimed(ctx, evt, 1)
 	}
-	return b.jobProc.ProcessPreClaimed(ctx, evt, 1)
+	if err != nil && b.logger != nil {
+		b.logger.Error("❌ message processing failed",
+			"from", evt.Info.Sender.ToNonAD().String(),
+			"to", evt.Info.Chat.ToNonAD().String(),
+			"message_id", string(evt.Info.ID),
+			"reason", err,
+		)
+	}
+	return err
 }
 
 func (b *Bot) rememberSoundSticker(ctx context.Context, chatJID, messageID string, msg *waE2E.Message) {
