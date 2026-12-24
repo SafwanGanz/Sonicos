@@ -77,7 +77,7 @@ On first start, scan the QR code from **WhatsApp → Linked devices**. The sessi
 
 ### Standalone social-dl service
 
-The Go API in [`social-dl/`](social-dl/README.md) can be deployed as a separate Railway service. Set that service's Root Directory to `/social-dl`, configure its `SOCIAL_DL_API_KEY`, deploy it, then set the resulting public URL and matching key in the bot service. The bot uses this API for YouTube and Instagram URL downloads when configured.
+The `social-dl` API lives in its own repository and deploys as a separate Railway service. Create the service from that repository and leave its Root Directory at the repository root. Configure `SOCIAL_DL_API_KEY` in the service, deploy it, then set the service's public URL as `SOCIAL_DL_API_URL` and the same key as `SOCIAL_DL_API_KEY` in the Sonicos service. The bot routes YouTube and Instagram URL downloads through this API when configured; if the URL is empty, it uses its local handlers.
 
 Build a binary:
 
@@ -159,7 +159,7 @@ The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs i
 
 ## Deploy on an Azure VM (Docker)
 
-The root `Dockerfile` is shared with Railway and provides local media fallback tools. YouTube PO-token support is installed only in the standalone `social-dl` image. The Azure-only `compose.yaml` builds the bot Dockerfile and mounts the host cookies file read-only. Railway continues to build the bot Dockerfile directly and is unaffected by Compose.
+The root `Dockerfile` is shared with Railway and provides local media fallback tools. YouTube PO-token support is installed in the separate `social-dl` repository's image. The Azure-only `compose.yaml` builds the bot Dockerfile and mounts the host cookies file read-only. Railway continues to build the bot Dockerfile directly and is unaffected by Compose.
 
 On the VM, make sure the repo has a `.env` with your external `DATABASE_URL` and other runtime settings, and that your Netscape-format cookie file is at `/etc/sonicos/media-cookies.txt` with restricted permissions. Then run Compose from the repo directory:
 
