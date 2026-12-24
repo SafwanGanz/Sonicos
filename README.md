@@ -11,8 +11,6 @@ This is the complete practical guide: requirements, configuration, local setup, 
 - **Go 1.26+** for local builds.
 - **Docker** (optional) for container builds.
 - **ffmpeg** and **ffprobe** on `PATH` (or set `FFMPEG_PATH`) for sticker/audio/video conversion.
-- **yt-dlp** (`yt-dlp[default,curl-cffi]`) and **Node.js** (or Deno) on `PATH` for local fallback downloads and `!dl`, `!mp4`, and `!mp3` across supported sites.
-- **gallery-dl** on `PATH` (`uv tool install gallery-dl` or `pip install gallery-dl`) for Instagram galleries and stories when using local fallback handling.
 - A **WhatsApp account** — you link it after the bot starts (QR or phone-number pairing).
 - A **PostgreSQL database** (Supabase) for cloud hosting, or nothing extra for local SQLite.
 
@@ -42,13 +40,7 @@ Configuration is entirely environment-based. `.env.example` contains the full an
 | `AUTO_APPROVE_REQUESTS` | `false` | Auto-approve group join requests (`true`/`1`/`yes`). |
 | `BLOCKED_NUMBERS` | _(empty)_ | Comma-separated numbers to auto-reject. |
 | `CORS_ALLOWED_ORIGINS` | _(empty)_ | Extra allowed CORS origins (same-origin always allowed). |
-| `COOKIES_FILE` | _(empty; Docker image uses `/run/secrets/media-cookies.txt`)_ | Path to a Netscape-format cookies file for login-gated Instagram or YouTube posts. |
-| `COOKIES_B64` | _(empty)_ | Base64-encoded Netscape `cookies.txt`; use as a runtime environment variable on Railway, Heroku, or a VM. |
-| `MEDIA_PROXY` | _(empty)_ | Optional HTTP/SOCKS5 proxy URL used only for local media downloads (`yt-dlp`/`gallery-dl`). |
-| `TIKTOK_PROXY` | _(empty)_ | Optional proxy override for TikTok URLs when blocked locally by your ISP. |
 | `WHATSAPP_MEDIA_SOCKS5_PROXY` | _(empty)_ | Optional SOCKS5 proxy for WhatsApp voice-call media; the proxy must support UDP ASSOCIATE. |
-| `SOCIAL_DL_API_URL` | _(empty)_ | Optional public URL for the standalone `social-dl` service; routes YouTube and Instagram media downloads through it when set. |
-| `SOCIAL_DL_API_KEY` | _(empty)_ | Bearer key shared by the bot and standalone `social-dl` service. |
 
 > **Never commit `.env`.** It is gitignored because it holds your database URL and dashboard password. On Railway/Heroku, set these as environment variables in the host dashboard.
 
@@ -67,17 +59,6 @@ go run ./cmd/sonicos
 ```
 
 On first start, scan the QR code from **WhatsApp → Linked devices**. The session is stored in `data/sonicos.db` — keep it private, it contains linked-device credentials.
-
-### Media Downloader Setup (Local)
-
-- `!dl <url>` supports videos, music, image posts, carousels, and stories (with a one-shot WhatsApp Poll picker for locally handled multi-quality videos or multi-slide posts). `!mp4 <url>`, `!mp3 <url>`, `!ig <url>`, and `!story <username_or_url>` work as direct shortcuts. When `SOCIAL_DL_API_URL` is configured, YouTube and Instagram media URL downloads are handled by the standalone service.
-- **Instagram Stories & login-walled posts:** Export cookies from a secondary Instagram browser session to `cookies.txt` and set `COOKIES_FILE=./cookies.txt` in `.env` (or `COOKIES_B64` on Railway/Heroku).
-- **YouTube on datacenter VMs:** YouTube downloads are routed through `social-dl` when configured. Its image includes the bgutil PO-token provider, but tokens do not guarantee access when YouTube flags the service's outbound IP. The standalone service currently has no cookie input; restricted videos may fail. For local bot fallback downloads, a Netscape-format YouTube cookies file can be provided at runtime. Do not copy cookies into either Docker build or commit them.
-- **ISP-blocked sites (e.g. TikTok):** Either run a system VPN or set `TIKTOK_PROXY=socks5h://127.0.0.1:1080` (or `MEDIA_PROXY=...`) in `.env` to route only media downloads through a local proxy without affecting WhatsApp. (`socks5://` is automatically upgraded to `socks5h://` so DNS resolves remotely through the proxy.)
-
-### Standalone social-dl service
-
-The `social-dl` API lives in its own repository and deploys as a separate Railway service. Create the service from that repository and leave its Root Directory at the repository root. Configure `SOCIAL_DL_API_KEY` in the service, deploy it, then set the service's public URL as `SOCIAL_DL_API_URL` and the same key as `SOCIAL_DL_API_KEY` in the Sonicos service. The bot routes YouTube and Instagram URL downloads through this API when configured; if the URL is empty, it uses its local handlers.
 
 Build a binary:
 
@@ -159,18 +140,15 @@ The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs i
 
 ## Deploy on an Azure VM (Docker)
 
-The root `Dockerfile` is shared with Railway and provides local media fallback tools. YouTube PO-token support is installed in the separate `social-dl` repository's image. The Azure-only `compose.yaml` builds the bot Dockerfile and mounts the host cookies file read-only. Railway continues to build the bot Dockerfile directly and is unaffected by Compose.
+The root `Dockerfile` is shared with Railway. The Azure-only `compose.yaml` builds the bot Dockerfile and keeps SQLite data in a named volume if you use SQLite. Railway continues to build the bot Dockerfile directly and is unaffected by Compose.
 
-On the VM, make sure the repo has a `.env` with your external `DATABASE_URL` and other runtime settings, and that your Netscape-format cookie file is at `/etc/sonicos/media-cookies.txt` with restricted permissions. Then run Compose from the repo directory:
+On the VM, make sure the repo has a `.env` with your external `DATABASE_URL` and other runtime settings. Then run Compose from the repo directory:
 
 ```sh
 docker compose up -d --build
-docker compose exec sonicos sh -lc 'test -s "$COOKIES_FILE" && echo "cookies mounted"'
 ```
 
-Compose passes `.env` into the container and sets `COOKIES_FILE` to `/run/secrets/media-cookies.txt`; it also keeps SQLite data in a named volume if you later use SQLite. If an old container already uses the name `sonicos`, stop and rename it before starting this Compose project; keep it until you verify the new container. Do not remove or replace any existing external database or session data.
-
-Treat cookies as account credentials, use a dedicated account, and never put them in the image or source control. PO tokens and cookies may still not work if YouTube blocks the VM's network/IP.
+Compose passes `.env` into the container and keeps SQLite data in a named volume if you use SQLite. If an old container already uses the name `sonicos`, stop and rename it before starting this Compose project; keep it until you verify the new container. Do not remove or replace any existing external database or session data.
 
 ---
 
@@ -199,7 +177,7 @@ Open **Media studio** to adjust brightness, contrast, saturation and blur, rotat
 
 In WhatsApp, send `!studio` for the menu. Reply to a regular photo with `!studio` to choose Enhance, Before and after, Grayscale, Pixelate or Colour palette in a poll. The requester can pick one edit within ten minutes. Pending photo polls expire on restart. Reply to ordinary media using your configured prefix. View-once media is excluded. Audio and video processing uses local FFmpeg and FFprobe.
 
-- **Photos** — Try `!meme Before | After`, `!watermark Your name`, `!palette`, `!blur`, `!pixelate`, `!enhance`, `!upscale` or `!grayscale`. Reply to a photo with `!enhance compare` for an album containing the original and enhanced versions. Downloads and media edits update a single WhatsApp progress message as they run. Reply to two photos with `!collage` within ten minutes. The first photo is staged for your account in that chat. Use `!collage clear` to discard it.
+- **Photos** — Try `!meme Before | After`, `!watermark Your name`, `!palette`, `!blur`, `!pixelate`, `!enhance`, `!upscale` or `!grayscale`. Reply to a photo with `!enhance compare` for an album containing the original and enhanced versions. Media edits update a single WhatsApp progress message as they run. Reply to two photos with `!collage` within ten minutes. The first photo is staged for your account in that chat. Use `!collage clear` to discard it.
 - **Clips** — Try `!speed 1.5` (0.5–2×), `!slowmo`, `!mutevideo` or `!thumbnail 3` for a frame at three seconds. Trim to 15 seconds or less before using `!reverse`, which buffers frames in memory.
 - **Sound** — Try `!denoise`, `!normalize`, `!reverb`, `!8d` or `!ringtone` for a clip of up to 30 seconds.
 
@@ -239,7 +217,7 @@ Your linked WhatsApp session lives in the database (a `whatsmeow_*` table in Pos
 
 - **Workers / queue** — increase `WORKERS` (and keep `QUEUE_SIZE` ≥ `WORKERS`) on CPU-heavy hosts with many groups; lower them on small instances to save memory.
 - **Command timeout** — raise `COMMAND_TIMEOUT` (e.g. `90s`–`180s`) if large stickers/videos or TTS jobs time out on slow CPUs.
-- **ffmpeg** — media conversion is CPU-bound; a host with more cores handles sticker/TTS/download load better.
+- **ffmpeg** — media conversion is CPU-bound; a host with more cores handles sticker and TTS load better.
 - **Postgres pooler** — prefer the Session pooler (`5432`) for a persistent bot; the Transaction pooler (`6543`) works but is tuned for short queries.
 - **Logging** — console logs are concise, human-readable lines. Message logs include sender/recipient JIDs and a text preview capped at 120 characters; restrict access to logs because previews can contain private content. Use `LOG_LEVEL=warn` in production to reduce noise, `debug` when diagnosing.
 
@@ -274,7 +252,7 @@ Your linked WhatsApp session lives in the database (a `whatsmeow_*` table in Pos
 - **502 / web console not reachable** — the console requires `DASHBOARD_PASSWORD`. Set it in the host's variables and redeploy. `/health` stays `200`.
 - **Dashboard shows "disabled"** — `DASHBOARD_PASSWORD` is empty. Set it and restart.
 - **WhatsApp disconnects after every redeploy** — the session is stored in the database. With SQLite on an ephemeral container it is lost on redeploy; use Supabase `DATABASE_URL` (or a volume) to persist it.
-- **Sticker/TTS/download commands fail** — ensure `ffmpeg`/`ffprobe` are installed (they are in the Docker image) and `FFMPEG_PATH` is correct.
+- **Sticker or TTS commands fail** — ensure `ffmpeg`/`ffprobe` are installed (they are in the Docker image) and `FFMPEG_PATH` is correct.
 - **Slow or timing-out commands** — increase `COMMAND_TIMEOUT` and `WORKERS` as above.
 
 ---
