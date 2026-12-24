@@ -1,0 +1,20 @@
+services:
+  sonicos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sonicos
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: "8080"
+      COOKIES_FILE: /run/secrets/media-cookies.txt
+    ports:
+      - "8080:8080"
+    volumes:
+      - sonicos_data:/app/data
+      - /etc/sonicos/media-cookies.txt:/run/secrets/media-cookies.txt:ro
+
+volumes:
+  sonicos_data:

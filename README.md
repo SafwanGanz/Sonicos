@@ -153,15 +153,18 @@ The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs i
 
 ## Deploy on an Azure VM (Docker)
 
-The root `Dockerfile` is shared with Railway; its bgutil PO-token setup remains enabled for both. Rebuilding the image alone does not update a running container: recreate it with the same environment variables and persistent database/session storage.
+The root `Dockerfile` is shared with Railway; its bgutil PO-token setup remains enabled for both. The Azure-only `compose.yaml` builds that Dockerfile and mounts the host cookies file read-only. Railway continues to build the Dockerfile directly and is unaffected by Compose.
 
-If YouTube still returns **“Sign in to confirm you're not a bot”**, provide cookies at runtime. The image defaults `COOKIES_FILE` to `/run/secrets/media-cookies.txt`; create a Netscape-format cookie file on the VM, restrict its permissions, and add this bind mount when creating the container:
+On the VM, make sure the repo has a `.env` with your external `DATABASE_URL` and other runtime settings, and that your Netscape-format cookie file is at `/etc/sonicos/media-cookies.txt` with restricted permissions. Then run Compose from the repo directory:
 
 ```sh
--v /etc/sonicos/media-cookies.txt:/run/secrets/media-cookies.txt:ro
+docker compose up -d --build
+docker compose exec sonicos sh -lc 'test -s "$COOKIES_FILE" && echo "cookies mounted"'
 ```
 
-Alternatively, set `COOKIES_B64` in the container's runtime environment. Docker does not automatically pass the VM's `.env` file into a container; use `--env-file` or your Compose service's `env_file`. Treat cookies as account credentials, use a dedicated account, and never put them in the image or source control. PO tokens and cookies may still not work if YouTube blocks the VM's network/IP.
+Compose passes `.env` into the container and sets `COOKIES_FILE` to `/run/secrets/media-cookies.txt`; it also keeps SQLite data in a named volume if you later use SQLite. If an old container already uses the name `sonicos`, stop and rename it before starting this Compose project; keep it until you verify the new container. Do not remove or replace any existing external database or session data.
+
+Treat cookies as account credentials, use a dedicated account, and never put them in the image or source control. PO tokens and cookies may still not work if YouTube blocks the VM's network/IP.
 
 ---
 
