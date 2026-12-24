@@ -366,7 +366,6 @@ func probeMedia(ctx context.Context, mediaURL string) (*ytdlpMeta, error) {
 
 	runProbe := func(includeCookies bool, ytClientProfile string) ([]byte, error) {
 		args := []string{"-J", "--no-playlist", "--no-warnings", "--skip-download", "--no-check-formats", "--socket-timeout", "15"}
-		args = append(args, potProviderArgs()...)
 		if ytClientProfile != "" {
 			args = append(args, "--extractor-args", "youtube:player_client="+ytClientProfile)
 		}
@@ -760,7 +759,6 @@ func searchYouTube(ctx context.Context, query string, maxResults int) ([]ytdlpSe
 			"-J", "--flat-playlist", "--no-warnings", "--skip-download",
 			"--no-check-formats", "--socket-timeout", "15",
 		}
-		args = append(args, potProviderArgs()...)
 		if includeCookies {
 			args = append(args, cookieArgs()...)
 		}
@@ -895,6 +893,9 @@ func presetToOption(preset string) (dlOption, bool) {
 }
 
 func downloadOption(ctx context.Context, mediaURL string, opt dlOption) (*mediaFile, error) {
+	if socialAPIConfigured() && (isYouTubeURL(mediaURL) || isInstagramMediaURL(mediaURL)) && (opt.Kind == "audio" || opt.Kind == "video") {
+		return downloadFromSocialAPI(ctx, mediaURL, opt.Kind)
+	}
 	release, err := acquireYTDLP(ctx)
 	if err != nil {
 		return nil, err
@@ -954,7 +955,6 @@ func downloadOption(ctx context.Context, mediaURL string, opt dlOption) (*mediaF
 			"--socket-timeout", "15",
 			"--no-part",
 		)
-		args = append(args, potProviderArgs()...)
 		if ytClientProfile != "" {
 			args = append(args, "--extractor-args", "youtube:player_client="+ytClientProfile)
 		}

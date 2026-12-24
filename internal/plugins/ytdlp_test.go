@@ -653,7 +653,6 @@ func TestDownloadOptionYouTubeClientFallback(t *testing.T) {
 	}
 	t.Setenv("COOKIES_FILE", cookieFile)
 	t.Setenv("COOKIES_B64", "")
-	t.Setenv("BGUTIL_POT_HOME", "/opt/bgutil/server")
 
 	mockMP3 := filepath.Join(tmpDir, "sample.mp3")
 	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "libmp3lame", mockMP3).CombinedOutput(); err != nil {
@@ -666,12 +665,11 @@ func TestDownloadOptionYouTubeClientFallback(t *testing.T) {
 
 	ytURL := "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 
-	t.Run("first fallback profile bypasses bot check without cookies", func(t *testing.T) {
+	t.Run("first fallback profile runs without cookies", func(t *testing.T) {
 		mockBin := filepath.Join(tmpDir, "mock-ytdlp-profile1")
 		script := fmt.Sprintf(`#!/bin/sh
 out=""
 has_cookies=0
-has_pot=0
 is_audio=0
 client=""
 while [ "$#" -gt 0 ]; do
@@ -681,7 +679,6 @@ while [ "$#" -gt 0 ]; do
     --cookies) has_cookies=1; shift 2 ;;
     --extractor-args)
       case "$2" in
-        youtubepot-bgutilscript:*) has_pot=1 ;;
         youtube:player_client=*) client="${2#youtube:player_client=}" ;;
       esac
       shift 2
@@ -689,10 +686,6 @@ while [ "$#" -gt 0 ]; do
     *) shift ;;
   esac
 done
-if [ "$has_pot" -ne 1 ]; then
-  echo "ERROR: missing bgutil PO token arg" >&2
-  exit 1
-fi
 if [ "$has_cookies" -eq 1 ] || [ "$client" != "android_vr,tv_embedded" ]; then
   echo "ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you're not a bot" >&2
   exit 1

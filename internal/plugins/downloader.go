@@ -228,6 +228,21 @@ func downloadValidatedURL(ctx context.Context, message command.Message, safeURL,
 	if isProfileFeedURL(safeURL) {
 		return reply(ctx, command.Reply{Text: "Profile URLs aren't supported to prevent spam. Send a specific post/reel URL, or use " + botPrefix() + "story <username> for Instagram stories."})
 	}
+	if socialAPIConfigured() && (isYouTubeURL(safeURL) || isInstagramMediaURL(safeURL)) {
+		kind := "video"
+		if preset == "audio" || preset == "mp3" || preset == "ytmp3" {
+			kind = "audio"
+		}
+		progressFrom(ctx).update(ctx, "Downloading media…")
+		mf, err := downloadFromSocialAPI(ctx, safeURL, kind)
+		if err != nil {
+			return replyDownloadError(ctx, safeURL, err, reply)
+		}
+		defer mf.Close()
+		title := hostFallbackTitle(safeURL)
+		caption := fmt.Sprintf("%s\n%s · via Sonicos", title, strings.ToUpper(kind))
+		return sendMediaReply(ctx, mf, kind, title, caption, reply)
+	}
 
 	if preset != "" {
 		progressFrom(ctx).update(ctx, "Downloading media…")

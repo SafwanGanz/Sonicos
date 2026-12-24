@@ -11,8 +11,8 @@ This is the complete practical guide: requirements, configuration, local setup, 
 - **Go 1.26+** for local builds.
 - **Docker** (optional) for container builds.
 - **ffmpeg** and **ffprobe** on `PATH` (or set `FFMPEG_PATH`) for sticker/audio/video conversion.
-- **yt-dlp** (`yt-dlp[default,curl-cffi]`) and **Node.js** (or Deno) on `PATH` for `!dl`, `!mp4`, and `!mp3` across 1,000+ video & music sites.
-- **gallery-dl** on `PATH` (`uv tool install gallery-dl` or `pip install gallery-dl`) for `!dl`, `!ig`, and `!story` (image posts, carousels, and Instagram stories).
+- **yt-dlp** (`yt-dlp[default,curl-cffi]`) and **Node.js** (or Deno) on `PATH` for local fallback downloads and `!dl`, `!mp4`, and `!mp3` across supported sites.
+- **gallery-dl** on `PATH` (`uv tool install gallery-dl` or `pip install gallery-dl`) for Instagram galleries and stories when using local fallback handling.
 - A **WhatsApp account** — you link it after the bot starts (QR or phone-number pairing).
 - A **PostgreSQL database** (Supabase) for cloud hosting, or nothing extra for local SQLite.
 
@@ -44,9 +44,11 @@ Configuration is entirely environment-based. `.env.example` contains the full an
 | `CORS_ALLOWED_ORIGINS` | _(empty)_ | Extra allowed CORS origins (same-origin always allowed). |
 | `COOKIES_FILE` | _(empty; Docker image uses `/run/secrets/media-cookies.txt`)_ | Path to a Netscape-format cookies file for login-gated Instagram or YouTube posts. |
 | `COOKIES_B64` | _(empty)_ | Base64-encoded Netscape `cookies.txt`; use as a runtime environment variable on Railway, Heroku, or a VM. |
-| `MEDIA_PROXY` | _(empty)_ | Optional HTTP/SOCKS5 proxy URL used only for media downloads (`yt-dlp`/`gallery-dl`). |
+| `MEDIA_PROXY` | _(empty)_ | Optional HTTP/SOCKS5 proxy URL used only for local media downloads (`yt-dlp`/`gallery-dl`). |
 | `TIKTOK_PROXY` | _(empty)_ | Optional proxy override for TikTok URLs when blocked locally by your ISP. |
 | `WHATSAPP_MEDIA_SOCKS5_PROXY` | _(empty)_ | Optional SOCKS5 proxy for WhatsApp voice-call media; the proxy must support UDP ASSOCIATE. |
+| `SOCIAL_DL_API_URL` | _(empty)_ | Optional public URL for the standalone `social-dl` service; routes YouTube and Instagram media downloads through it when set. |
+| `SOCIAL_DL_API_KEY` | _(empty)_ | Bearer key shared by the bot and standalone `social-dl` service. |
 
 > **Never commit `.env`.** It is gitignored because it holds your database URL and dashboard password. On Railway/Heroku, set these as environment variables in the host dashboard.
 
@@ -68,10 +70,14 @@ On first start, scan the QR code from **WhatsApp → Linked devices**. The sessi
 
 ### Media Downloader Setup (Local)
 
-- `!dl <url>` supports videos, music, image posts, carousels, and stories (with a one-shot WhatsApp Poll picker for multi-quality videos or multi-slide posts). `!mp4 <url>`, `!mp3 <url>`, `!ig <url>`, and `!story <username_or_url>` work as direct shortcuts.
+- `!dl <url>` supports videos, music, image posts, carousels, and stories (with a one-shot WhatsApp Poll picker for locally handled multi-quality videos or multi-slide posts). `!mp4 <url>`, `!mp3 <url>`, `!ig <url>`, and `!story <username_or_url>` work as direct shortcuts. When `SOCIAL_DL_API_URL` is configured, YouTube and Instagram media URL downloads are handled by the standalone service.
 - **Instagram Stories & login-walled posts:** Export cookies from a secondary Instagram browser session to `cookies.txt` and set `COOKIES_FILE=./cookies.txt` in `.env` (or `COOKIES_B64` on Railway/Heroku).
-- **YouTube on datacenter VMs:** The Docker image includes the bgutil PO-token provider, but tokens do not guarantee access when YouTube flags the VM's outbound IP. If yt-dlp still asks you to sign in, provide a valid Netscape-format YouTube cookies file at runtime. Do not copy cookies into the Docker build or commit them.
+- **YouTube on datacenter VMs:** YouTube downloads are routed through `social-dl` when configured. Its image includes the bgutil PO-token provider, but tokens do not guarantee access when YouTube flags the service's outbound IP. The standalone service currently has no cookie input; restricted videos may fail. For local bot fallback downloads, a Netscape-format YouTube cookies file can be provided at runtime. Do not copy cookies into either Docker build or commit them.
 - **ISP-blocked sites (e.g. TikTok):** Either run a system VPN or set `TIKTOK_PROXY=socks5h://127.0.0.1:1080` (or `MEDIA_PROXY=...`) in `.env` to route only media downloads through a local proxy without affecting WhatsApp. (`socks5://` is automatically upgraded to `socks5h://` so DNS resolves remotely through the proxy.)
+
+### Standalone social-dl service
+
+The Go API in [`social-dl/`](social-dl/README.md) can be deployed as a separate Railway service. Set that service's Root Directory to `/social-dl`, configure its `SOCIAL_DL_API_KEY`, deploy it, then set the resulting public URL and matching key in the bot service. The bot uses this API for YouTube and Instagram URL downloads when configured.
 
 Build a binary:
 
@@ -153,7 +159,7 @@ The recovery timeout follows `COMMAND_TIMEOUT` plus one minute. Live work runs i
 
 ## Deploy on an Azure VM (Docker)
 
-The root `Dockerfile` is shared with Railway; its bgutil PO-token setup remains enabled for both. The Azure-only `compose.yaml` builds that Dockerfile and mounts the host cookies file read-only. Railway continues to build the Dockerfile directly and is unaffected by Compose.
+The root `Dockerfile` is shared with Railway and provides local media fallback tools. YouTube PO-token support is installed only in the standalone `social-dl` image. The Azure-only `compose.yaml` builds the bot Dockerfile and mounts the host cookies file read-only. Railway continues to build the bot Dockerfile directly and is unaffected by Compose.
 
 On the VM, make sure the repo has a `.env` with your external `DATABASE_URL` and other runtime settings, and that your Netscape-format cookie file is at `/etc/sonicos/media-cookies.txt` with restricted permissions. Then run Compose from the repo directory:
 

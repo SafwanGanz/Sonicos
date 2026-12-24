@@ -21,17 +21,6 @@ const (
 	maxRAMReadSize     = 16 << 20 // 16 MiB (populate Data in memory only for small files)
 )
 
-// potProviderArgs returns yt-dlp args that enable the bgutil PO-token provider
-// when BGUTIL_POT_HOME is set (Docker/Railway). It is a no-op locally, so
-// localhost runs without the provider.
-func potProviderArgs() []string {
-	home := strings.TrimSpace(os.Getenv("BGUTIL_POT_HOME"))
-	if home == "" {
-		return nil
-	}
-	return []string{"--extractor-args", "youtubepot-bgutilscript:server_home=" + home}
-}
-
 // videoFormatArgs returns the yt-dlp format-selection args for a video request.
 // It prefers a progressive (combined) stream, falls back to separate video+audio
 // merged by ffmpeg, and never selects an audio-only stream.
@@ -240,7 +229,6 @@ func downloadWithYTDLP(ctx context.Context, dir, mediaURL string) (string, strin
 			"-o", outputTemplate, "--no-playlist", "--no-warnings", "--ignore-errors",
 			"--no-simulate",
 		)
-		ytArgs = append(ytArgs, potProviderArgs()...)
 		if ytClientProfile != "" {
 			ytArgs = append(ytArgs, "--extractor-args", "youtube:player_client="+ytClientProfile)
 		}
