@@ -57,12 +57,12 @@ func connectVoiceSession(ctx context.Context, chatID string) (*liveAICall, error
 	setup := map[string]any{"setup": map[string]any{
 		"model": "models/" + model,
 		"generationConfig": map[string]any{
-			"responseModalities":       []string{"AUDIO"},
-			"speechConfig":             map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": "Aoede"}}},
-			"inputAudioTranscription":  map[string]any{},
-			"outputAudioTranscription": map[string]any{},
+			"responseModalities": []string{"AUDIO"},
+			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": "Aoede"}}},
 		},
-		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": voiceSystemInstruction(chatID)}}},
+		"inputAudioTranscription":  map[string]any{},
+		"outputAudioTranscription": map[string]any{},
+		"systemInstruction":        map[string]any{"parts": []map[string]string{{"text": voiceSystemInstruction(chatID)}}},
 	}}
 	if err := writeLiveJSON(ctx, conn, setup); err != nil {
 		conn.CloseNow()
