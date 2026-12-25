@@ -2,34 +2,16 @@ package plugins
 
 import (
 	"context"
-	"crypto/sha256"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
-	"sync"
-	"time"
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
 	"github.com/SafwanGanz/Sonicos/internal/owner"
 	"github.com/SafwanGanz/Sonicos/internal/streaming"
 	"github.com/polymorfa/hypermeow/types"
 )
-
-const groupPollPageSize = 10
-
-type groupPollSession struct {
-	owner   string
-	chat    string
-	groups  []command.GroupInfo
-	page    int
-	expires time.Time
-}
-
-var groupPolls = struct {
-	sync.Mutex
-	sessions map[string]groupPollSession
-}{sessions: make(map[string]groupPollSession)}
 
 func init() {
 	command.Register(command.Command{
@@ -38,11 +20,10 @@ func init() {
 		Handler:     streamFromDM,
 	})
 	command.Register(command.Command{
-		Name: "groups", Category: "General",
-		Description: "Owner only: list joined groups in a numbered poll; vote to reveal a group JID",
+		Name: "groups", Aliases: []string{"group"}, Category: "General",
+		Description: "Owner only: list joined group names and JIDs: !groups",
 		Handler:     listGroupsPoll,
 	})
-	command.RegisterPollHandler(handleGroupsPollVote)
 }
 
 func streamFromDM(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
@@ -102,103 +83,30 @@ func listGroupsPoll(ctx context.Context, msg command.Message, _ []string, reply 
 	if len(groups) == 0 {
 		return reply(ctx, command.Reply{Text: "The bot is not in any groups."})
 	}
-	return sendGroupsPoll(ctx, msg.Sender, msg.Chat, groups, 0, reply)
-}
-
-func sendGroupsPoll(ctx context.Context, sender, chat string, groups []command.GroupInfo, page int, reply command.ReplyFunc) error {
-	start := page * groupPollPageSize
-	if start >= len(groups) {
-		return reply(ctx, command.Reply{Text: "That group list page is no longer available. Run !groups again."})
-	}
-	end := start + groupPollPageSize
-	if end > len(groups) {
-		end = len(groups)
-	}
-	options := make([]string, 0, end-start+1)
-	for i, group := range groups[start:end] {
+	const maxReplyBytes = 3500
+	var chunks []string
+	var chunk strings.Builder
+	chunk.WriteString(fmt.Sprintf("Joined groups (%d):\n", len(groups)))
+	for i, group := range groups {
 		name := strings.TrimSpace(group.Name)
 		if name == "" {
 			name = "Unnamed group"
 		}
-		options = append(options, groupPollLabel(start+i+1, name))
+		entry := fmt.Sprintf("\n%d. %s\n   JID: %s\n", i+1, truncateRunes(name, 120), group.JID)
+		if chunk.Len()+len(entry) > maxReplyBytes && chunk.Len() > 0 {
+			chunks = append(chunks, chunk.String())
+			chunk.Reset()
+			chunk.WriteString(fmt.Sprintf("Joined groups (%d), continued:\n", len(groups)))
+		}
+		chunk.WriteString(entry)
 	}
-	hasNext := end < len(groups)
-	if hasNext {
-		options = append(options, fmt.Sprintf("Next page (%d-%d)", end+1, min(end+groupPollPageSize, len(groups))))
+	if chunk.Len() > 0 {
+		chunks = append(chunks, chunk.String())
 	}
-	session := groupPollSession{owner: sender, chat: chat, groups: append([]command.GroupInfo(nil), groups...), page: page, expires: time.Now().Add(10 * time.Minute)}
-	return reply(ctx, command.Reply{Poll: &command.PollReply{
-		Name: fmt.Sprintf("Joined groups · page %d", page+1), Options: options, SelectableCount: 1,
-		OnSent: func(id string) {
-			groupPolls.Lock()
-			for key, old := range groupPolls.sessions {
-				if time.Now().After(old.expires) {
-					delete(groupPolls.sessions, key)
-				}
-			}
-			groupPolls.sessions[id] = session
-			groupPolls.Unlock()
-		},
-	}})
-}
-
-func handleGroupsPollVote(ctx context.Context, msg command.Message, reply command.ReplyFunc) error {
-	if msg.PollVote == nil || msg.Group {
-		return nil
-	}
-	groupPolls.Lock()
-	session, ok := groupPolls.sessions[msg.PollVote.PollMessageID]
-	if ok && time.Now().After(session.expires) {
-		delete(groupPolls.sessions, msg.PollVote.PollMessageID)
-		ok = false
-	}
-	if ok && !owner.IsOwner(msg.Sender, msg.SenderAlt) && owner.Normalize(session.chat) != owner.Normalize(msg.Chat) {
-		ok = false
-	}
-	groupPolls.Unlock()
-	if !ok || len(msg.PollVote.SelectedHashes) == 0 {
-		return nil
-	}
-
-	start := session.page * groupPollPageSize
-	end := min(start+groupPollPageSize, len(session.groups))
-	for _, selected := range msg.PollVote.SelectedHashes {
-		for i, group := range session.groups[start:end] {
-			label := groupPollLabel(start+i+1, group.Name)
-			hash := sha256.Sum256([]byte(label))
-			if string(hash[:]) == string(selected) {
-			groupPolls.Lock()
-			delete(groupPolls.sessions, msg.PollVote.PollMessageID)
-			groupPolls.Unlock()
-			return reply(ctx, command.Reply{Status: &command.TextStatus{
-				ID: msg.PollVote.PollMessageID,
-				Text: fmt.Sprintf("%s\nJID: %s", label, group.JID),
-			}})
-			}
+	for _, text := range chunks {
+		if err := reply(ctx, command.Reply{Text: text}); err != nil {
+			return err
 		}
 	}
-	if end < len(session.groups) {
-		nextLabel := fmt.Sprintf("Next page (%d-%d)", end+1, min(end+groupPollPageSize, len(session.groups)))
-		hash := sha256.Sum256([]byte(nextLabel))
-		for _, selected := range msg.PollVote.SelectedHashes {
-			if string(hash[:]) == string(selected) {
-				groupPolls.Lock()
-				delete(groupPolls.sessions, msg.PollVote.PollMessageID)
-				groupPolls.Unlock()
-				if err := reply(ctx, command.Reply{RevokeMessageID: msg.PollVote.PollMessageID}); err != nil {
-					return err
-				}
-				return sendGroupsPoll(ctx, session.owner, session.chat, session.groups, session.page+1, reply)
-			}
-		}
-	}
-	return reply(ctx, command.Reply{Text: "I couldn't match that poll choice. Run !groups again and vote on the latest poll."})
-}
-
-func groupPollLabel(number int, name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "Unnamed group"
-	}
-	return fmt.Sprintf("%d. %s", number, truncateRunes(name, 80))
+	return nil
 }
