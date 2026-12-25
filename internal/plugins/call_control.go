@@ -40,18 +40,8 @@ func aiCallCommand(ctx context.Context, msg command.Message, args []string, repl
 		return reply(ctx, command.Reply{Text: "Couldn't resolve this group."})
 	}
 	if len(args) > 0 {
-		if len(args) == 1 && (strings.EqualFold(strings.TrimSpace(args[0]), "who") || strings.EqualFold(strings.TrimSpace(args[0]), "speaker")) {
-			if !streaming.ActiveForGroup(groupJID) || !streaming.AICallActive() {
-				return reply(ctx, command.Reply{Text: "Sonicos Voice is not active in this call."})
-			}
-			speaker := streaming.AICallSpeaker()
-			if speaker == "" {
-				return reply(ctx, command.Reply{Text: "Sonicos Voice is waiting for the first person to speak."})
-			}
-			return reply(ctx, command.Reply{Text: "Sonicos Voice is locked to " + speaker})
-		}
 		if len(args) != 1 || (!strings.EqualFold(strings.TrimSpace(args[0]), "stop") && !strings.EqualFold(strings.TrimSpace(args[0]), "end")) {
-			return reply(ctx, command.Reply{Text: "Usage: !aicall, !aicall who, or !aicall stop (also !aicall end)"})
+			return reply(ctx, command.Reply{Text: "Usage: !aicall or !aicall stop (also !aicall end)"})
 		}
 		if !streaming.ActiveForGroup(groupJID) || !streaming.AICallActive() {
 			return reply(ctx, command.Reply{Text: "Sonicos Voice is not active in this call."})

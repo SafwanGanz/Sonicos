@@ -123,13 +123,9 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 		oldPlayer.Stop()
 	}
 
-	call.Receive(nil)
-	call.OnParticipantAudio(func(frame meowcaller.ParticipantAudioFrame) {
-		if frame.JID.IsEmpty() {
-			return
-		}
-		session.PushParticipant(frame.JID.ToNonAD().String(), frame.PCM)
-	})
+	call.Receive(meowcaller.SinkFunc(func(frame []float32) {
+		session.PushInput(frame)
+	}))
 	call.Subscribe(session.player)
 	call.OnEnd(func(reason string) {
 		StopAICall()
@@ -158,7 +154,6 @@ func StopAICall() {
 	mu.Unlock()
 	if call != nil {
 		call.Receive(nil)
-		call.OnParticipantAudio(nil)
 	}
 	if session != nil {
 		session.Close()
@@ -170,17 +165,6 @@ func AICallActive() bool {
 	mu.Lock()
 	defer mu.Unlock()
 	return aiCall != nil
-}
-
-// AICallSpeaker returns the JID selected by the first-speech lock.
-func AICallSpeaker() string {
-	mu.Lock()
-	session := aiCall
-	mu.Unlock()
-	if session == nil {
-		return ""
-	}
-	return session.LockedSpeaker()
 }
 
 // CanControl reports whether sender matches the person who invited or started
