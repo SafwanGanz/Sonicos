@@ -67,6 +67,58 @@ go vet ./...
 go build -o bin/sonicos ./cmd/sonicos
 ```
 
+### Local LFM3 group-call voice
+
+Group-call `!aicall` uses Liquid AI LFM3-Audio through llama.cpp's native audio
+Realtime WebSocket. It does not send audio to Gemini or use a separate STT/TTS
+provider. LFM3 answers after an audio turn, so it is turn-based rather than
+full-duplex. The bot detects a speech pause in the mixed 16 kHz call audio and
+then sends `input_audio_buffer.commit` followed by `response.create`.
+
+Start llama.cpp with the model and a build that includes the `/v1/realtime`
+conversation endpoint (LFM3 support is documented for b11960 / v0.8.0 and newer):
+
+```sh
+llama-server -hf LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M --temp 0 --port 8080
+```
+
+Configure Sonicos in `.env`:
+
+```dotenv
+LFM3_BASE_URL=https://ai.safwanganz.tech/v1
+LFM3_MODEL=LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M
+```
+
+To use a local llama.cpp server instead, set `LFM3_BASE_URL` to
+`http://127.0.0.1:8080/v1`. When that server runs on the Azure VM and Sonicos
+runs locally, create the SSH tunnel in a separate terminal:
+
+```sh
+ssh -N -L 8080:127.0.0.1:8080 azure-vm
+```
+
+Then start Sonicos from the project directory:
+
+```sh
+go build -o bin/sonicos ./cmd/sonicos
+./bin/sonicos
+```
+
+Join an active group call and run `!aicall`. To exercise the local model without
+WhatsApp, convert a short spoken question to the required input format and run
+the standalone probe:
+
+```sh
+ffmpeg -i question.m4a -ac 1 -ar 16000 -sample_fmt s16 question-16k.wav
+go run ./cmd/lfm3check -input question-16k.wav -output lfm3-response.wav
+```
+
+Run the protocol, audio-buffer, call-bridge, and WAV tests with:
+
+```sh
+go test ./internal/streaming/lfm3 ./internal/streaming ./cmd/lfm3check
+```
+
 ---
 
 ## Create the Supabase database

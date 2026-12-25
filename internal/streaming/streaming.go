@@ -27,7 +27,7 @@ var (
 	controller  string
 	starting    bool
 	player      *meowcaller.Player
-	aiCall      *liveAICall
+	aiCall      *lfm3AICall
 )
 
 const busyMessage = "Sonicos is busy right now. Try again later when the bot is free."
@@ -118,7 +118,7 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 	}
 	mu.Unlock()
 
-	session, err := connectVoiceSession(ctx, groupJID.String(), preferredVoice(groupJID.String()))
+	session, err := connectLFM3VoiceSession(ctx, groupJID.String())
 	if err != nil {
 		return err
 	}

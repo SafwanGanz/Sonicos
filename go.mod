@@ -3,6 +3,7 @@ module github.com/SafwanGanz/Sonicos
 go 1.26.0
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/fogleman/gg v1.3.0
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0
 	github.com/google/uuid v1.6.0
@@ -23,7 +24,6 @@ replace github.com/purpshell/meowcaller => ./call-engine
 require (
 	github.com/DubbaThonyVibecodes/go-libopus v1.6.1 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/coder/websocket v1.8.15 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

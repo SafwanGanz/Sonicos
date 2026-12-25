@@ -54,22 +54,9 @@ func aiCallCommand(ctx context.Context, msg command.Message, args []string, repl
 	}
 	if err := streaming.StartAICall(ctx, groupJID); err != nil {
 		slog.Warn("Sonicos Voice failed to start", "error", err)
-		if isGeminiQuotaError(err) {
-			return reply(ctx, command.Reply{Text: "Google Gemini rejected the voice session because this project's quota or billing limit was reached. Check the project's usage, rate limits, and billing, then try !aicall again."})
-		}
-		return reply(ctx, command.Reply{Text: "Sonicos Voice couldn't start. Check the bot logs for details."})
+		return reply(ctx, command.Reply{Text: "Sonicos Voice couldn't connect to the local LFM3 server. Check LFM3_BASE_URL, the configured model, and the llama.cpp server logs."})
 	}
 	return reply(ctx, command.Reply{Text: "Sonicos Voice is active in this call. Use !aicall stop to turn it off."})
-}
-
-func isGeminiQuotaError(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "quota") ||
-		strings.Contains(message, "resource_exhausted") ||
-		strings.Contains(message, "billing details")
 }
 
 func streamFromDM(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {
