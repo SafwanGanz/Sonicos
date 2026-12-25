@@ -98,11 +98,11 @@ func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
 }
 
 func (s *liveAICall) PushParticipant(jid string, frame []float32) {
-	if jid == "" || len(frame) == 0 || s.ctx.Err() != nil || !speechLevel(frame) {
+	if jid == "" || len(frame) == 0 || s.ctx.Err() != nil {
 		return
 	}
 	s.speakerMu.Lock()
-	if s.speaker == "" {
+	if s.speaker == "" && speechLevel(frame) {
 		s.speaker = jid
 		slog.Info("Sonicos Voice speaker locked", "jid", jid)
 	}
