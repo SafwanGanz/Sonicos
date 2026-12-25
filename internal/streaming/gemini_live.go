@@ -20,12 +20,15 @@ import (
 const geminiLiveEndpoint = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
 type liveAICall struct {
-	conn   *websocket.Conn
-	cancel context.CancelFunc
-	input  chan []byte
-	player *meowcaller.Player
-	output *livePCMSource
-	once   sync.Once
+	ctx       context.Context
+	conn      *websocket.Conn
+	cancel    context.CancelFunc
+	input     chan []byte
+	player    *meowcaller.Player
+	output    *livePCMSource
+	once      sync.Once
+	speakerMu sync.Mutex
+	speaker   string
 }
 
 func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
@@ -85,17 +88,42 @@ func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
 	liveCtx, cancel := context.WithCancel(context.Background())
 	output := &livePCMSource{frames: make(chan []float32, 96)}
 	session := &liveAICall{
-		conn: conn, cancel: cancel, input: make(chan []byte, 32),
+		ctx: liveCtx, conn: conn, cancel: cancel, input: make(chan []byte, 32),
 		player: meowcaller.NewPlayer(), output: output,
 	}
 	session.player.Play(output)
-	if err := session.sendText(ctx, "You have joined the live group voice call. Greet the group very briefly."); err != nil {
-		session.Close()
-		return nil, fmt.Errorf("start voice session: %w", err)
-	}
 	go session.writeLoop(liveCtx)
 	go session.readLoop(liveCtx)
 	return session, nil
+}
+
+func (s *liveAICall) PushParticipant(jid string, frame []float32) {
+	if jid == "" || len(frame) == 0 || s.ctx.Err() != nil || !speechLevel(frame) {
+		return
+	}
+	s.speakerMu.Lock()
+	if s.speaker == "" {
+		s.speaker = jid
+		slog.Info("Sonicos Voice speaker locked", "jid", jid)
+	}
+	selected := s.speaker == jid
+	s.speakerMu.Unlock()
+	if selected {
+		s.PushInput(frame)
+	}
+}
+
+func speechLevel(frame []float32) bool {
+	var energy float64
+	peak := float32(0)
+	for _, sample := range frame {
+		value := math.Abs(float64(sample))
+		energy += value * value
+		if float32(value) > peak {
+			peak = float32(value)
+		}
+	}
+	return math.Sqrt(energy/float64(len(frame))) >= 0.012 && peak >= 0.035
 }
 
 func writeLiveJSON(ctx context.Context, conn *websocket.Conn, value any) error {
@@ -122,10 +150,6 @@ func (s *liveAICall) PushInput(frame []float32) {
 	}
 }
 
-func (s *liveAICall) sendText(ctx context.Context, text string) error {
-	return writeLiveJSON(ctx, s.conn, map[string]any{"realtimeInput": map[string]string{"text": text}})
-}
-
 func (s *liveAICall) writeLoop(ctx context.Context) {
 	for {
 		select {
@@ -144,6 +168,12 @@ func (s *liveAICall) writeLoop(ctx context.Context) {
 			}
 		}
 	}
+}
+
+func (s *liveAICall) LockedSpeaker() string {
+	s.speakerMu.Lock()
+	defer s.speakerMu.Unlock()
+	return s.speaker
 }
 
 func (s *liveAICall) readLoop(ctx context.Context) {
@@ -198,6 +228,7 @@ func (s *liveAICall) fail() {
 	mu.Unlock()
 	if call != nil {
 		call.Receive(nil)
+		call.OnParticipantAudio(nil)
 	}
 	s.Close()
 }

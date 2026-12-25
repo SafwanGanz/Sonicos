@@ -20,6 +20,7 @@ type Call struct {
 	phase                     CallPhase
 	player                    *Player
 	sink                      AudioSink
+	onParticipantAudio        func(ParticipantAudioFrame)
 	onReady                   func()
 	onEnd                     func(reason string)
 	onState                   func(CallPhase)
@@ -592,6 +593,20 @@ func (c *Call) Receive(sink AudioSink) {
 	c.mu.Lock()
 	c.sink = sink
 	c.mu.Unlock()
+}
+
+// OnParticipantAudio registers a callback for decoded group-call frames before
+// they are mixed. The frame includes the sender JID. Passing nil clears it.
+func (c *Call) OnParticipantAudio(fn func(ParticipantAudioFrame)) {
+	c.mu.Lock()
+	c.onParticipantAudio = fn
+	c.mu.Unlock()
+}
+
+func (c *Call) participantAudioFn() func(ParticipantAudioFrame) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.onParticipantAudio
 }
 
 // ReceiveVideo attaches a sink for the peer's H.264 video, delivered as Annex-B access units
