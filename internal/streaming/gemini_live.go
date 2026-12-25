@@ -54,7 +54,7 @@ func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
 		"model": "models/" + model,
 		"generationConfig": map[string]any{
 			"responseModalities": []string{"AUDIO"},
-			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": "Puck"}}},
+			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": "Aoede"}}},
 		},
 		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": "You are Sonicos, a concise and helpful voice assistant joining a group conversation. Respond naturally in the language the speakers use. Keep answers brief and do not speak unless someone addresses you or asks a question."}}},
 	}}
