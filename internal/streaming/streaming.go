@@ -91,6 +91,18 @@ func Controller() string {
 	return controller
 }
 
+// TakeControl assigns the active call's stream controller after the caller has
+// verified an appropriate group-level permission.
+func TakeControl(sender string) bool {
+	mu.Lock()
+	defer mu.Unlock()
+	if active == nil || active.State() == meowcaller.CallPhaseEnded || sender == "" {
+		return false
+	}
+	controller = sender
+	return true
+}
+
 // StartAICall attaches Sonicos Voice to the already active group call.
 func StartAICall(ctx context.Context, groupJID types.JID) error {
 	mu.Lock()
@@ -368,7 +380,7 @@ func stream(ctx context.Context, groupJID types.JID, targets []string, wavPath s
 		return fmt.Errorf("open audio: %w", err)
 	}
 
-	call, incoming, err := reuseOrPlace(ctx, c, groupJID, targets, allowCreate, controllerJID)
+	call, _, err := reuseOrPlace(ctx, c, groupJID, targets, allowCreate, controllerJID)
 	if err != nil {
 		_ = src.Close()
 		return err
@@ -384,18 +396,16 @@ func stream(ctx context.Context, groupJID types.JID, targets []string, wavPath s
 		_ = src.Close()
 		return fmt.Errorf("only the call controller can change the stream")
 	}
-	if incoming {
-		mu.Lock()
-		unmute := callUnmuter
-		mu.Unlock()
-		if unmute == nil {
-			_ = src.Close()
-			return fmt.Errorf("call unmute signaling is not configured")
-		}
-		if err := unmute(ctx, call.ID(), call.Peer()); err != nil {
-			_ = src.Close()
-			return fmt.Errorf("unmute incoming group call: %w", err)
-		}
+	mu.Lock()
+	unmute := callUnmuter
+	mu.Unlock()
+	if unmute == nil {
+		_ = src.Close()
+		return fmt.Errorf("call unmute signaling is not configured")
+	}
+	if err := unmute(ctx, call.ID(), call.Peer()); err != nil {
+		_ = src.Close()
+		return fmt.Errorf("unmute group call: %w", err)
 	}
 	play(call, src)
 	slog.Info("streaming audio into group call", "group", groupJID.String(), "call_id", call.ID(), "state", call.State())

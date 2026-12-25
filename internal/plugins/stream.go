@@ -59,11 +59,12 @@ func streamAudio(ctx context.Context, msg command.Message, args []string, reply 
 			return reply(ctx, command.Reply{Text: streaming.BusyMessage()})
 		}
 		if !streaming.CanControl(msg.Sender) {
-			controller := streaming.Controller()
-			if controller == "" {
+			if _, ok, err := requireGroupAdmin(ctx, msg, reply, false); err != nil || !ok {
+				return err
+			}
+			if !streaming.TakeControl(msg.Sender) {
 				return reply(ctx, command.Reply{Text: streaming.BusyMessage()})
 			}
-			return reply(ctx, command.Reply{Text: fmt.Sprintf("@%s is the controller. Only they can change the songs.", jidUser(controller)), Mentions: []string{controller}})
 		}
 	} else if _, ok, err := requireGroupAdmin(ctx, msg, reply, true); err != nil || !ok {
 		return err
