@@ -89,6 +89,9 @@ LFM3_BASE_URL=https://ai.safwanganz.tech/v1
 LFM3_MODEL=LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M
 ```
 
+The built-in default points at the HTTPS endpoint above if `LFM3_BASE_URL` is
+unset. Set it explicitly for a different server or a local SSH tunnel.
+
 To use a local llama.cpp server instead, set `LFM3_BASE_URL` to
 `http://127.0.0.1:8080/v1`. When that server runs on the Azure VM and Sonicos
 runs locally, create the SSH tunnel in a separate terminal:

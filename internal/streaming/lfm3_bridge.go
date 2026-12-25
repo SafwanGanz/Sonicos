@@ -66,12 +66,13 @@ type lfm3AICall struct {
 func connectLFM3VoiceSession(ctx context.Context, chatID string) (*lfm3AICall, error) {
 	baseURL := strings.TrimSpace(os.Getenv("LFM3_BASE_URL"))
 	if baseURL == "" {
-		baseURL = "http://127.0.0.1:8080/v1"
+		baseURL = lfm3.DefaultBaseURL
 	}
 	model := strings.TrimSpace(os.Getenv("LFM3_MODEL"))
 	if model == "" {
 		model = "LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M"
 	}
+	slog.Info("connecting Sonicos Voice to LFM3", "base_url", baseURL, "model", model)
 	config := lfm3.Config{
 		BaseURL:      baseURL,
 		Model:        model,

@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	defaultModel = "LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M"
-	inputRate    = 16000
+	DefaultBaseURL = "https://ai.safwanganz.tech/v1"
+	defaultModel   = "LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M"
+	inputRate      = 16000
 )
 
 // Config selects a model served by llama.cpp.
@@ -146,7 +147,7 @@ func sessionAudioRates(raw json.RawMessage) (inputSampleRate, outputSampleRate i
 func realtimeURL(baseURL, model string) (string, error) {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if baseURL == "" {
-		baseURL = "http://127.0.0.1:8080/v1"
+		baseURL = DefaultBaseURL
 	}
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Host == "" {

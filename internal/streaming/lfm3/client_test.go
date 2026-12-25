@@ -29,6 +29,20 @@ func TestRealtimeURL(t *testing.T) {
 	}
 }
 
+func TestRealtimeURLUsesConfiguredServerByDefault(t *testing.T) {
+	got, err := realtimeURL("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u.Scheme != "wss" || u.Host != "ai.safwanganz.tech" || u.Path != "/v1/realtime" || u.Query().Get("model") != defaultModel {
+		t.Fatalf("unexpected default realtime URL: %s", got)
+	}
+}
+
 func TestRealtimeProtocolAudioAndResponseEvents(t *testing.T) {
 	type receivedEvent struct {
 		Type  string `json:"type"`
