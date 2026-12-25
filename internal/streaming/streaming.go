@@ -118,7 +118,7 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 	}
 	mu.Unlock()
 
-	session, err := connectVoiceSession(ctx)
+	session, err := connectVoiceSession(ctx, groupJID.String())
 	if err != nil {
 		return err
 	}

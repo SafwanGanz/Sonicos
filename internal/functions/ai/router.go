@@ -124,16 +124,16 @@ func (e *providerError) rateLimited() bool {
 
 // Manager coordinates AI/TTS providers, rate-limit cooldowns, and chat memory.
 type Manager struct {
-	mu           sync.RWMutex
-	cfg          Settings
-	cooldowns    map[string]time.Time
-	httpClient   *http.Client
-	geminiBase   string
-	groqBase     string
-	elevenBase   string
-	historyMu    sync.Mutex
-	chatHistory  map[string]chatSession
-	now          func() time.Time
+	mu          sync.RWMutex
+	cfg         Settings
+	cooldowns   map[string]time.Time
+	httpClient  *http.Client
+	geminiBase  string
+	groqBase    string
+	elevenBase  string
+	historyMu   sync.Mutex
+	chatHistory map[string]chatSession
+	now         func() time.Time
 }
 
 var defaultManager = NewManager()
@@ -591,6 +591,24 @@ func (m *Manager) ResetChat(chatID string) {
 	m.historyMu.Lock()
 	delete(m.chatHistory, chatID)
 	m.historyMu.Unlock()
+}
+
+// ConversationHistory returns the active local conversation cache for chatID.
+// The cache expires after historyTTL and is bounded by maxHistoryTurns.
+func (m *Manager) ConversationHistory(chatID string) []ChatTurn {
+	if m == nil || strings.TrimSpace(chatID) == "" {
+		return nil
+	}
+	return m.snapshotHistory(chatID)
+}
+
+// RememberExchange adds one completed exchange to the local conversation cache.
+func (m *Manager) RememberExchange(chatID, userText, modelText string) {
+	if m == nil || strings.TrimSpace(chatID) == "" ||
+		strings.TrimSpace(userText) == "" || strings.TrimSpace(modelText) == "" {
+		return
+	}
+	m.appendHistory(chatID, strings.TrimSpace(userText), strings.TrimSpace(modelText))
 }
 
 func (m *Manager) snapshotHistory(chatID string) []ChatTurn {
