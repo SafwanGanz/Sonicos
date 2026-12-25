@@ -33,7 +33,7 @@ var groupPolls = struct {
 func init() {
 	command.Register(command.Command{
 		Name: "sc", Category: "Media & Stickers",
-		Description: "Owner only: stream replied audio into an active group call from a DM: !sc <group JID> (reply to audio)",
+		Description: "Owner only: stream replied audio into an active group call or end it from a DM: !sc <group JID> (reply to audio) | !sc end",
 		Handler:     streamFromDM,
 	})
 	command.Register(command.Command{
@@ -51,8 +51,18 @@ func streamFromDM(ctx context.Context, msg command.Message, args []string, reply
 	if msg.Group {
 		return reply(ctx, command.Reply{Text: "Use !sc in the bot's DM and reply to the audio you want to stream."})
 	}
+	if len(args) == 1 && strings.EqualFold(strings.TrimSpace(args[0]), "end") {
+		if !streaming.Active() {
+			return reply(ctx, command.Reply{Text: "No active voice call to end."})
+		}
+		if err := streaming.End(ctx); err != nil {
+			slog.Error("owner DM end call failed", "error", err)
+			return reply(ctx, command.Reply{Text: fmt.Sprintf("Couldn't end the call: %v", err)})
+		}
+		return reply(ctx, command.Reply{Text: "Ended the active group call."})
+	}
 	if len(args) != 1 || msg.QuotedMedia == nil {
-		return reply(ctx, command.Reply{Text: "Reply to an audio message with !sc <group JID>. Use !groups to find a group JID."})
+		return reply(ctx, command.Reply{Text: "Reply to audio with !sc <group JID> to stream it, or use !sc end to leave the active call. Use !groups to find a group JID."})
 	}
 	groupJID, err := types.ParseJID(strings.TrimSpace(args[0]))
 	if err != nil || groupJID.IsEmpty() || (groupJID.Server != "g.us" && groupJID.Server != "lid") {
