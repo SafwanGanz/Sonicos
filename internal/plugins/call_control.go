@@ -20,6 +20,7 @@ const groupPollPageSize = 10
 
 type groupPollSession struct {
 	owner   string
+	chat    string
 	groups  []command.GroupInfo
 	page    int
 	expires time.Time
@@ -101,10 +102,10 @@ func listGroupsPoll(ctx context.Context, msg command.Message, _ []string, reply 
 	if len(groups) == 0 {
 		return reply(ctx, command.Reply{Text: "The bot is not in any groups."})
 	}
-	return sendGroupsPoll(ctx, msg.Sender, groups, 0, reply)
+	return sendGroupsPoll(ctx, msg.Sender, msg.Chat, groups, 0, reply)
 }
 
-func sendGroupsPoll(ctx context.Context, sender string, groups []command.GroupInfo, page int, reply command.ReplyFunc) error {
+func sendGroupsPoll(ctx context.Context, sender, chat string, groups []command.GroupInfo, page int, reply command.ReplyFunc) error {
 	start := page * groupPollPageSize
 	if start >= len(groups) {
 		return reply(ctx, command.Reply{Text: "That group list page is no longer available. Run !groups again."})
@@ -125,7 +126,7 @@ func sendGroupsPoll(ctx context.Context, sender string, groups []command.GroupIn
 	if hasNext {
 		options = append(options, fmt.Sprintf("Next page (%d-%d)", end+1, min(end+groupPollPageSize, len(groups))))
 	}
-	session := groupPollSession{owner: sender, groups: append([]command.GroupInfo(nil), groups...), page: page, expires: time.Now().Add(10 * time.Minute)}
+	session := groupPollSession{owner: sender, chat: chat, groups: append([]command.GroupInfo(nil), groups...), page: page, expires: time.Now().Add(10 * time.Minute)}
 	return reply(ctx, command.Reply{Poll: &command.PollReply{
 		Name: fmt.Sprintf("Joined groups · page %d", page+1), Options: options, SelectableCount: 1,
 		OnSent: func(id string) {
@@ -142,7 +143,7 @@ func sendGroupsPoll(ctx context.Context, sender string, groups []command.GroupIn
 }
 
 func handleGroupsPollVote(ctx context.Context, msg command.Message, reply command.ReplyFunc) error {
-	if msg.PollVote == nil || !owner.IsOwner(msg.Sender, msg.SenderAlt) {
+	if msg.PollVote == nil || msg.Group {
 		return nil
 	}
 	groupPolls.Lock()
@@ -151,11 +152,8 @@ func handleGroupsPollVote(ctx context.Context, msg command.Message, reply comman
 		delete(groupPolls.sessions, msg.PollVote.PollMessageID)
 		ok = false
 	}
-	if ok && owner.Normalize(session.owner) != owner.Normalize(msg.Sender) && owner.Normalize(session.owner) != owner.Normalize(msg.SenderAlt) {
+	if ok && !owner.IsOwner(msg.Sender, msg.SenderAlt) && owner.Normalize(session.chat) != owner.Normalize(msg.Chat) {
 		ok = false
-	}
-	if ok {
-		delete(groupPolls.sessions, msg.PollVote.PollMessageID)
 	}
 	groupPolls.Unlock()
 	if !ok || len(msg.PollVote.SelectedHashes) == 0 {
@@ -169,7 +167,13 @@ func handleGroupsPollVote(ctx context.Context, msg command.Message, reply comman
 			label := groupPollLabel(start+i+1, group.Name)
 			hash := sha256.Sum256([]byte(label))
 			if string(hash[:]) == string(selected) {
-				return reply(ctx, command.Reply{Text: fmt.Sprintf("%s\nJID: %s", label, group.JID)})
+			groupPolls.Lock()
+			delete(groupPolls.sessions, msg.PollVote.PollMessageID)
+			groupPolls.Unlock()
+			return reply(ctx, command.Reply{Status: &command.TextStatus{
+				ID: msg.PollVote.PollMessageID,
+				Text: fmt.Sprintf("%s\nJID: %s", label, group.JID),
+			}})
 			}
 		}
 	}
@@ -178,11 +182,17 @@ func handleGroupsPollVote(ctx context.Context, msg command.Message, reply comman
 		hash := sha256.Sum256([]byte(nextLabel))
 		for _, selected := range msg.PollVote.SelectedHashes {
 			if string(hash[:]) == string(selected) {
-				return sendGroupsPoll(ctx, session.owner, session.groups, session.page+1, reply)
+				groupPolls.Lock()
+				delete(groupPolls.sessions, msg.PollVote.PollMessageID)
+				groupPolls.Unlock()
+				if err := reply(ctx, command.Reply{RevokeMessageID: msg.PollVote.PollMessageID}); err != nil {
+					return err
+				}
+				return sendGroupsPoll(ctx, session.owner, session.chat, session.groups, session.page+1, reply)
 			}
 		}
 	}
-	return nil
+	return reply(ctx, command.Reply{Text: "I couldn't match that poll choice. Run !groups again and vote on the latest poll."})
 }
 
 func groupPollLabel(number int, name string) string {
