@@ -73,7 +73,10 @@ Group-call `!aicall` uses Liquid AI LFM3-Audio through llama.cpp's native audio
 Realtime WebSocket. It does not send audio to Gemini or use a separate STT/TTS
 provider. LFM3 answers after an audio turn, so it is turn-based rather than
 full-duplex. The bot detects a speech pause in the mixed 16 kHz call audio and
-then sends `input_audio_buffer.commit` followed by `response.create`.
+then sends `input_audio_buffer.commit` followed by `response.create`. Generated
+audio deltas are assembled for the response before call playback to avoid gaps
+when the local model emits chunks unevenly; playback starts after generation
+completes.
 
 Start llama.cpp with the model and a build that includes the `/v1/realtime`
 conversation endpoint (LFM3 support is documented for b11960 / v0.8.0 and newer):

@@ -78,3 +78,29 @@ func TestLFM3PCMSourceClearDropsQueuedAudio(t *testing.T) {
 		t.Fatalf("cleared source returned non-silence or bad frame: len=%d rms=%f err=%v", len(frame), frameRMS(frame), err)
 	}
 }
+
+func TestLFM3ResponseAudioBufferAssemblesDeltasUntilComplete(t *testing.T) {
+	buffer := &lfm3ResponseAudioBuffer{}
+	buffer.Begin()
+	buffer.Append([]byte{1, 2})
+	buffer.Append([]byte{3, 4})
+	if got := len(buffer.Take()); got != 4 {
+		t.Fatalf("assembled PCM bytes = %d, want 4", got)
+	}
+}
+
+func TestLFM3ResponseAudioBufferDropsCancelledResponse(t *testing.T) {
+	buffer := &lfm3ResponseAudioBuffer{}
+	buffer.Begin()
+	buffer.Append([]byte{1, 2})
+	buffer.Cancel()
+	buffer.Append([]byte{3, 4})
+	if got := buffer.Take(); len(got) != 0 {
+		t.Fatalf("cancelled response retained %d PCM bytes", len(got))
+	}
+	buffer.Begin()
+	buffer.Append([]byte{5, 6})
+	if got := buffer.Take(); len(got) != 2 || got[0] != 5 {
+		t.Fatalf("new response after cancel = %v", got)
+	}
+}

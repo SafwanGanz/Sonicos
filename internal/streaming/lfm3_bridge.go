@@ -41,17 +41,18 @@ type lfm3InputEvent struct {
 }
 
 type lfm3AICall struct {
-	sessionMu   sync.RWMutex
-	reconnectMu sync.Mutex
-	session     *lfm3.Session
-	config      lfm3.Config
-	cancel      context.CancelFunc
-	input       chan lfm3InputEvent
-	player      *meowcaller.Player
-	output      *lfm3PCMSource
-	chatID      string
-	once        sync.Once
-	closed      atomic.Bool
+	sessionMu     sync.RWMutex
+	reconnectMu   sync.Mutex
+	session       *lfm3.Session
+	config        lfm3.Config
+	cancel        context.CancelFunc
+	input         chan lfm3InputEvent
+	player        *meowcaller.Player
+	output        *lfm3PCMSource
+	responseAudio *lfm3ResponseAudioBuffer
+	chatID        string
+	once          sync.Once
+	closed        atomic.Bool
 
 	vadMu         sync.Mutex
 	preRoll       [][]byte
@@ -91,13 +92,14 @@ func connectLFM3VoiceSession(ctx context.Context, chatID string) (*lfm3AICall, e
 	callCtx, cancel := context.WithCancel(context.Background())
 	output := newLFM3PCMSource(session.OutputRate)
 	call := &lfm3AICall{
-		session: session,
-		config:  config,
-		cancel:  cancel,
-		input:   make(chan lfm3InputEvent, lfm3InputQueueCapacity),
-		player:  meowcaller.NewPlayer(),
-		output:  output,
-		chatID:  chatID,
+		session:       session,
+		config:        config,
+		cancel:        cancel,
+		input:         make(chan lfm3InputEvent, lfm3InputQueueCapacity),
+		player:        meowcaller.NewPlayer(),
+		output:        output,
+		responseAudio: &lfm3ResponseAudioBuffer{},
+		chatID:        chatID,
 	}
 	call.player.Play(output)
 	go call.writeLoop(callCtx)
@@ -248,6 +250,8 @@ func (s *lfm3AICall) writeLoop(ctx context.Context) {
 					}
 				}
 				s.responseLive.Store(false)
+				s.responseAudio.Cancel()
+				s.output.Clear()
 			}
 		}
 	}
@@ -272,12 +276,18 @@ func (s *lfm3AICall) readLoop(ctx context.Context) {
 		switch event.Type {
 		case "response.created":
 			s.responseLive.Store(true)
+			s.responseAudio.Begin()
 		case "response.output_audio.delta":
 			pcm, err := base64DecodeAudio(event.Delta)
-			if err == nil {
+			if err != nil {
+				slog.Warn("invalid LFM3 output audio delta", "error", err)
+				continue
+			}
+			s.responseAudio.Append(pcm)
+		case "response.done":
+			if pcm := s.responseAudio.Take(); len(pcm) > 0 {
 				s.output.Push(pcm)
 			}
-		case "response.done":
 			s.responseLive.Store(false)
 		}
 	}
@@ -332,6 +342,7 @@ func (s *lfm3AICall) reconnect(ctx context.Context, failed *lfm3.Session) (*lfm3
 		s.session = next
 		s.sessionMu.Unlock()
 		_ = failed.Close()
+		s.responseAudio.Cancel()
 		s.output.Clear()
 		s.responseLive.Store(false)
 		slog.Info("reconnected Sonicos LFM3 voice session")
@@ -342,6 +353,48 @@ func (s *lfm3AICall) reconnect(ctx context.Context, failed *lfm3.Session) (*lfm3
 
 func base64DecodeAudio(encoded string) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(encoded)
+}
+
+// lfm3ResponseAudioBuffer assembles deltas before playout so the call player's
+// 60 ms pull cadence does not turn generation gaps into chopped syllables.
+type lfm3ResponseAudioBuffer struct {
+	mu      sync.Mutex
+	pcm     []byte
+	discard bool
+}
+
+func (b *lfm3ResponseAudioBuffer) Begin() {
+	b.mu.Lock()
+	b.pcm = nil
+	b.discard = false
+	b.mu.Unlock()
+}
+
+func (b *lfm3ResponseAudioBuffer) Append(pcm []byte) {
+	b.mu.Lock()
+	if !b.discard {
+		b.pcm = append(b.pcm, pcm...)
+	}
+	b.mu.Unlock()
+}
+
+func (b *lfm3ResponseAudioBuffer) Cancel() {
+	b.mu.Lock()
+	b.pcm = nil
+	b.discard = true
+	b.mu.Unlock()
+}
+
+func (b *lfm3ResponseAudioBuffer) Take() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.discard {
+		b.discard = false
+		return nil
+	}
+	pcm := append([]byte(nil), b.pcm...)
+	b.pcm = nil
+	return pcm
 }
 
 func (s *lfm3AICall) fail(operation string, err error) {
@@ -406,7 +459,7 @@ func newLFM3PCMSource(outputRate int) *lfm3PCMSource {
 	if outputRate <= 0 {
 		outputRate = 24000
 	}
-	return &lfm3PCMSource{frames: make(chan []float32, 96), outputRate: outputRate}
+	return &lfm3PCMSource{frames: make(chan []float32, 512), outputRate: outputRate}
 }
 
 func (s *lfm3PCMSource) ReadFrame() ([]float32, error) {
