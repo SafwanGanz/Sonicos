@@ -95,6 +95,7 @@ func Controller() string {
 func StartAICall(ctx context.Context, groupJID types.JID) error {
 	mu.Lock()
 	call := active
+	unmute := callUnmuter
 	if call == nil || call.State() == meowcaller.CallPhaseEnded || !activeCallMatchesGroup(activeGroup, groupJID.String()) {
 		mu.Unlock()
 		return fmt.Errorf("the bot must already be in an active call for this group")
@@ -108,6 +109,14 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 	session, err := connectVoiceSession(ctx)
 	if err != nil {
 		return err
+	}
+	if unmute == nil {
+		session.Close()
+		return fmt.Errorf("call unmute signaling is not configured")
+	}
+	if err := unmute(ctx, call.ID(), call.Peer()); err != nil {
+		session.Close()
+		return fmt.Errorf("unmute group call for Sonicos Voice: %w", err)
 	}
 	mu.Lock()
 	if active != call || aiCall != nil {
