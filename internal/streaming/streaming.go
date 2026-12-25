@@ -27,6 +27,7 @@ var (
 	controller  string
 	starting    bool
 	player      *meowcaller.Player
+	aiCall      *liveAICall
 )
 
 const busyMessage = "Sonicos is busy right now. Try again later when the bot is free."
@@ -88,6 +89,82 @@ func Controller() string {
 	mu.Lock()
 	defer mu.Unlock()
 	return controller
+}
+
+// StartAICall attaches a Gemini Live speech agent to the already active group call.
+func StartAICall(ctx context.Context, groupJID types.JID) error {
+	mu.Lock()
+	call := active
+	if call == nil || call.State() == meowcaller.CallPhaseEnded || !activeCallMatchesGroup(activeGroup, groupJID.String()) {
+		mu.Unlock()
+		return fmt.Errorf("the bot must already be in an active call for this group")
+	}
+	if aiCall != nil {
+		mu.Unlock()
+		return fmt.Errorf("AI voice mode is already active")
+	}
+	mu.Unlock()
+
+	session, err := connectGeminiLive(ctx)
+	if err != nil {
+		return err
+	}
+	mu.Lock()
+	if active != call || aiCall != nil {
+		mu.Unlock()
+		session.Close()
+		return fmt.Errorf("call changed while starting AI voice mode")
+	}
+	oldPlayer := player
+	aiCall = session
+	player = session.player
+	mu.Unlock()
+	if oldPlayer != nil {
+		oldPlayer.Stop()
+	}
+
+	call.Receive(meowcaller.SinkFunc(func(frame []float32) {
+		session.PushInput(frame)
+	}))
+	call.Subscribe(session.player)
+	call.OnEnd(func(reason string) {
+		StopAICall()
+		mu.Lock()
+		if active == call {
+			active = nil
+			activeGroup = ""
+			controller = ""
+			player = nil
+		}
+		mu.Unlock()
+		slog.Info("AI voice call ended", "reason", reason)
+	})
+	return nil
+}
+
+// StopAICall stops the AI audio bridge while leaving the group call active.
+func StopAICall() {
+	mu.Lock()
+	session := aiCall
+	aiCall = nil
+	call := active
+	if session != nil && player == session.player {
+		player = nil
+	}
+	mu.Unlock()
+	if call != nil {
+		call.Receive(nil)
+	}
+	if session != nil {
+		session.Close()
+	}
+}
+
+// AICallActive reports whether a Gemini Live session is attached to the active call.
+func AICallActive() bool {
+	mu.Lock()
+	defer mu.Unlock()
+	return aiCall != nil
 }
 
 // CanControl reports whether sender matches the person who invited or started
