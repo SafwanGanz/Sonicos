@@ -51,7 +51,7 @@ func init() {
 		},
 		{
 			Name:        "botstatus",
-			Aliases:     []string{"groupstatus", "gstatus", "groups"},
+			Aliases:     []string{"groupstatus", "gstatus"},
 			Category:    "Control",
 			Description: "Show bot ON/OFF & public/private status across all groups: !botstatus [public|private|on|off|search]",
 			Permission:  string(command.PermSudo),

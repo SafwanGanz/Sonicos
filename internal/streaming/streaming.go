@@ -257,6 +257,19 @@ func StreamExistingCall(ctx context.Context, groupJID types.JID, wavPath, contro
 	return stream(ctx, groupJID, nil, wavPath, false, controllerJID)
 }
 
+// StreamExistingCallAsOwner lets the owner take control of an already active
+// group call before replacing its audio. The caller must enforce owner access.
+func StreamExistingCallAsOwner(ctx context.Context, groupJID types.JID, wavPath, ownerJID string) error {
+	mu.Lock()
+	if active == nil || active.State() == meowcaller.CallPhaseEnded || !activeCallMatchesGroup(activeGroup, groupJID.String()) {
+		mu.Unlock()
+		return fmt.Errorf("no active call for that group")
+	}
+	controller = ownerJID
+	mu.Unlock()
+	return stream(ctx, groupJID, nil, wavPath, false, ownerJID)
+}
+
 func stream(ctx context.Context, groupJID types.JID, targets []string, wavPath string, allowCreate bool, controllerJID string) error {
 	c := Client()
 	if c == nil {

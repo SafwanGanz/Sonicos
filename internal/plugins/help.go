@@ -99,6 +99,8 @@ var shortDesc = map[string]string{
 	"ask":              "AI chat, vision & voice replies",
 	"vv":               "Reveal quoted view-once media",
 	"stream":           "Play audio or TTS in voice call",
+	"sc":               "Owner: stream replied audio from DM to an active group call",
+	"groups":           "Owner: choose a joined group and reveal its JID",
 	"end":              "Leave active voice call",
 	"groupinfo":        "Group dossier banner & info",
 	"admins":           "List & mention group admins",
