@@ -34,6 +34,7 @@ const (
 	groupRegistryInstallMaxAttempts = 32
 	groupRegistryInstallBackoff     = 5 * time.Millisecond
 	videoPLIInterval                = 300 * time.Millisecond
+	opusBitrateBPS                  = 30000
 )
 
 type videoReceiveState struct {
@@ -437,22 +438,30 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	audioReceivers := (*participantReceiveRegistry)(nil)
 	var groupMode atomic.Bool
 	codec := AudioCodecMlow
+	outboundCodec := AudioCodecMlow
 	if m != nil {
 		audioReceivers = m.groupReceivers
 		groupMode.Store(m.group)
 		codec = m.codec
+		outboundCodec = codec
+		// Group calls carry standard Opus audio. Keep the group receive decoder
+		// on its negotiated codec, while using Opus for bot audio even when the
+		// direct-call voip_settings field is absent (which otherwise defaults to MLow).
+		if m.group {
+			outboundCodec = AudioCodecOpus
+		}
 	}
 	e.mu.Unlock()
 	encodeAudio := func(frame []float32) ([]byte, error) {
 		return mlow.NewMlowEncoder(mlow.WithLogger(log)).Encode(frame)
 	}
-	if codec == AudioCodecOpus {
+	if outboundCodec == AudioCodecOpus {
 		enc, encErr := libopus.NewEncoder(SampleRate, 1, libopus.Audio)
 		if encErr != nil {
-			return fmt.Errorf("create 40 kbps Opus encoder: %w", encErr)
+			return fmt.Errorf("create 30 kbps Opus encoder: %w", encErr)
 		}
-		if encErr = enc.SetBitrate(40000); encErr != nil {
-			return fmt.Errorf("set Opus bitrate to 40 kbps: %w", encErr)
+		if encErr = enc.SetBitrate(opusBitrateBPS); encErr != nil {
+			return fmt.Errorf("set Opus bitrate to 30 kbps: %w", encErr)
 		}
 		if encErr = enc.SetComplexity(10); encErr != nil {
 			return fmt.Errorf("set Opus encoder complexity: %w", encErr)
