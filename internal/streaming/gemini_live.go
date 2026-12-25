@@ -28,7 +28,7 @@ type liveAICall struct {
 	once   sync.Once
 }
 
-func connectGeminiLive(ctx context.Context) (*liveAICall, error) {
+func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
 	key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	if key == "" {
 		return nil, fmt.Errorf("GEMINI_API_KEY is not configured")
@@ -46,8 +46,10 @@ func connectGeminiLive(ctx context.Context) (*liveAICall, error) {
 	u.RawQuery = query.Encode()
 	conn, _, err := websocket.Dial(ctx, u.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("connect to Gemini Live: %w", err)
+		return nil, fmt.Errorf("connect voice session: %w", err)
 	}
+	// Model audio messages can exceed coder/websocket's 32 KiB default limit.
+	conn.SetReadLimit(8 << 20)
 	setup := map[string]any{"setup": map[string]any{
 		"model": "models/" + model,
 		"generationConfig": map[string]any{
@@ -58,14 +60,14 @@ func connectGeminiLive(ctx context.Context) (*liveAICall, error) {
 	}}
 	if err := writeLiveJSON(ctx, conn, setup); err != nil {
 		conn.CloseNow()
-		return nil, fmt.Errorf("configure Gemini Live: %w", err)
+		return nil, fmt.Errorf("configure voice session: %w", err)
 	}
 	// The initial setup response must arrive before realtime audio is sent.
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
 			conn.CloseNow()
-			return nil, fmt.Errorf("wait for Gemini Live setup: %w", err)
+			return nil, fmt.Errorf("wait for voice session setup: %w", err)
 		}
 		var response map[string]json.RawMessage
 		if err := json.Unmarshal(data, &response); err != nil {
@@ -73,7 +75,7 @@ func connectGeminiLive(ctx context.Context) (*liveAICall, error) {
 		}
 		if raw, ok := response["error"]; ok {
 			conn.CloseNow()
-			return nil, fmt.Errorf("Gemini Live setup rejected: %s", string(raw))
+			return nil, fmt.Errorf("voice session setup rejected: %s", string(raw))
 		}
 		if _, ok := response["setupComplete"]; ok {
 			break
@@ -89,7 +91,7 @@ func connectGeminiLive(ctx context.Context) (*liveAICall, error) {
 	session.player.Play(output)
 	if err := session.sendText(ctx, "You have joined the live group voice call. Greet the group very briefly."); err != nil {
 		session.Close()
-		return nil, fmt.Errorf("start Gemini Live conversation: %w", err)
+		return nil, fmt.Errorf("start voice session: %w", err)
 	}
 	go session.writeLoop(liveCtx)
 	go session.readLoop(liveCtx)
@@ -135,7 +137,7 @@ func (s *liveAICall) writeLoop(ctx context.Context) {
 			}}}
 			if err := writeLiveJSON(ctx, s.conn, msg); err != nil {
 				if ctx.Err() == nil {
-					slog.Warn("Gemini Live audio send stopped", "error", err)
+					slog.Warn("Sonicos Voice audio send stopped", "error", err)
 					s.fail()
 				}
 				return
@@ -149,7 +151,7 @@ func (s *liveAICall) readLoop(ctx context.Context) {
 		_, data, err := s.conn.Read(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
-				slog.Warn("Gemini Live receive stopped", "error", err)
+				slog.Warn("Sonicos Voice receive stopped", "error", err)
 				s.fail()
 			}
 			return
@@ -222,7 +224,7 @@ func (s *livePCMSource) ReadFrame() ([]float32, error) {
 func (s *livePCMSource) Close() error { return nil }
 
 func (s *livePCMSource) Push(pcm []byte) {
-	// Gemini Live emits signed 16-bit mono PCM at 24 kHz. Linear interpolation
+	// The live model emits signed 16-bit mono PCM at 24 kHz. Linear interpolation
 	// downsamples to the call engine's 16 kHz mono format, then frames it at 60 ms.
 	if len(pcm) < 4 {
 		return

@@ -26,7 +26,7 @@ func init() {
 	})
 	command.Register(command.Command{
 		Name: "aicall", Category: "Group (Admins)",
-		Description: "Admin only: start or stop Gemini Live speech-to-speech in the active group call: !aicall | !aicall stop",
+		Description: "Admin only: start or stop Sonicos Voice in the active group call: !aicall | !aicall stop",
 		Handler:     aiCallCommand,
 	})
 }
@@ -40,22 +40,23 @@ func aiCallCommand(ctx context.Context, msg command.Message, args []string, repl
 		return reply(ctx, command.Reply{Text: "Couldn't resolve this group."})
 	}
 	if len(args) > 0 {
-		if len(args) != 1 || !strings.EqualFold(strings.TrimSpace(args[0]), "stop") {
-			return reply(ctx, command.Reply{Text: "Usage: !aicall or !aicall stop"})
+		if len(args) != 1 || (!strings.EqualFold(strings.TrimSpace(args[0]), "stop") && !strings.EqualFold(strings.TrimSpace(args[0]), "end")) {
+			return reply(ctx, command.Reply{Text: "Usage: !aicall or !aicall stop (also !aicall end)"})
 		}
 		if !streaming.ActiveForGroup(groupJID) || !streaming.AICallActive() {
-			return reply(ctx, command.Reply{Text: "Gemini Live is not active in this call."})
+			return reply(ctx, command.Reply{Text: "Sonicos Voice is not active in this call."})
 		}
 		streaming.StopAICall()
-		return reply(ctx, command.Reply{Text: "Stopped Gemini Live. The group call is still active."})
+		return reply(ctx, command.Reply{Text: "Stopped Sonicos Voice. The group call is still active."})
 	}
 	if !streaming.ActiveForGroup(groupJID) {
 		return reply(ctx, command.Reply{Text: "Start or join the group call first, then run !aicall."})
 	}
 	if err := streaming.StartAICall(ctx, groupJID); err != nil {
-		return reply(ctx, command.Reply{Text: fmt.Sprintf("Couldn't start Gemini Live: %v", err)})
+		slog.Warn("Sonicos Voice failed to start", "error", err)
+		return reply(ctx, command.Reply{Text: "Sonicos Voice couldn't start. Check the bot logs for details."})
 	}
-	return reply(ctx, command.Reply{Text: "Gemini Live speech-to-speech is active in this call. Use !aicall stop to turn it off."})
+	return reply(ctx, command.Reply{Text: "Sonicos Voice is active in this call. Use !aicall stop to turn it off."})
 }
 
 func streamFromDM(ctx context.Context, msg command.Message, args []string, reply command.ReplyFunc) error {

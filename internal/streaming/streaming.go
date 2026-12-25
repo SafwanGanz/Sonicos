@@ -91,7 +91,7 @@ func Controller() string {
 	return controller
 }
 
-// StartAICall attaches a Gemini Live speech agent to the already active group call.
+// StartAICall attaches Sonicos Voice to the already active group call.
 func StartAICall(ctx context.Context, groupJID types.JID) error {
 	mu.Lock()
 	call := active
@@ -105,7 +105,7 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 	}
 	mu.Unlock()
 
-	session, err := connectGeminiLive(ctx)
+	session, err := connectVoiceSession(ctx)
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func StopAICall() {
 	}
 }
 
-// AICallActive reports whether a Gemini Live session is attached to the active call.
+// AICallActive reports whether Sonicos Voice is attached to the active call.
 func AICallActive() bool {
 	mu.Lock()
 	defer mu.Unlock()
