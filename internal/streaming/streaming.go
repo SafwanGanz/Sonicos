@@ -127,6 +127,7 @@ func StartAICall(ctx context.Context, groupJID types.JID) error {
 		session.PushInput(frame)
 	}))
 	call.Subscribe(session.player)
+	slog.Info("Sonicos Voice attached to group call", "call_id", call.ID())
 	call.OnEnd(func(reason string) {
 		StopAICall()
 		mu.Lock()

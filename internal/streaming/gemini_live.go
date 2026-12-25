@@ -20,12 +20,14 @@ import (
 const geminiLiveEndpoint = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
 
 type liveAICall struct {
-	conn   *websocket.Conn
-	cancel context.CancelFunc
-	input  chan []byte
-	player *meowcaller.Player
-	output *livePCMSource
-	once   sync.Once
+	conn       *websocket.Conn
+	cancel     context.CancelFunc
+	input      chan []byte
+	player     *meowcaller.Player
+	output     *livePCMSource
+	once       sync.Once
+	inputOnce  sync.Once
+	outputOnce sync.Once
 }
 
 func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
@@ -56,7 +58,7 @@ func connectVoiceSession(ctx context.Context) (*liveAICall, error) {
 			"responseModalities": []string{"AUDIO"},
 			"speechConfig":       map[string]any{"voiceConfig": map[string]any{"prebuiltVoiceConfig": map[string]string{"voiceName": "Aoede"}}},
 		},
-		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": "You are Sonicos, a concise and helpful voice assistant joining a group conversation. Respond naturally in the language the speakers use. Keep answers brief and do not speak unless someone addresses you or asks a question."}}},
+		"systemInstruction": map[string]any{"parts": []map[string]string{{"text": "You are Sonicos, a concise and helpful voice assistant joining a group conversation. Listen to all participants and respond naturally in the language they use. Answer questions and join relevant ongoing discussion when you can help; do not wait for someone to address you by name. Keep answers brief."}}},
 	}}
 	if err := writeLiveJSON(ctx, conn, setup); err != nil {
 		conn.CloseNow()
@@ -113,6 +115,9 @@ func (s *liveAICall) PushInput(frame []float32) {
 	}
 	select {
 	case s.input <- pcm:
+		s.inputOnce.Do(func() {
+			slog.Info("Sonicos Voice received group audio", "samples", len(frame))
+		})
 	default:
 		// Drop stale audio rather than building latency when the network is slow.
 	}
@@ -171,6 +176,9 @@ func (s *liveAICall) readLoop(ctx context.Context) {
 			if err != nil {
 				continue
 			}
+			s.outputOnce.Do(func() {
+				slog.Info("Sonicos Voice produced audio", "bytes", len(pcm), "mime_type", part.InlineData.MIME)
+			})
 			s.output.Push(pcm)
 		}
 	}
