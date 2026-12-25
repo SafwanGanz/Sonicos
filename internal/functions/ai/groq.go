@@ -1,14 +1,10 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime/multipart"
-	"net/http"
 	"strings"
 )
 
@@ -169,73 +165,5 @@ func (m *Manager) SetGroqBaseForTest(base string) {
 
 // TranscribeAudio transcribes audio bytes to text using Groq Whisper.
 func (m *Manager) TranscribeAudio(ctx context.Context, audio []byte, filename, languageHint string) (string, error) {
-	if len(audio) == 0 {
-		return "", fmt.Errorf("audio payload is empty")
-	}
-	m.mu.RLock()
-	apiKey := m.cfg.GroqAPIKey
-	base := m.groqBase
-	m.mu.RUnlock()
-	if strings.TrimSpace(apiKey) == "" {
-		return "", fmt.Errorf("GROQ_API_KEY is not configured (set it in .env or dashboard settings)")
-	}
-	if strings.TrimSpace(filename) == "" {
-		filename = "voice.ogg"
-	}
-
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	part, err := writer.CreateFormFile("file", filename)
-	if err != nil {
-		return "", fmt.Errorf("build transcription upload: %w", err)
-	}
-	if _, err := part.Write(audio); err != nil {
-		return "", fmt.Errorf("write transcription audio: %w", err)
-	}
-	_ = writer.WriteField("model", defaultGroqWhisperModel)
-	_ = writer.WriteField("response_format", "json")
-	if lang := strings.TrimSpace(languageHint); lang != "" {
-		_ = writer.WriteField("language", lang)
-	}
-	if err := writer.Close(); err != nil {
-		return "", fmt.Errorf("finalize transcription upload: %w", err)
-	}
-
-	endpoint := strings.TrimRight(base, "/") + "/audio/transcriptions"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, &body)
-	if err != nil {
-		return "", fmt.Errorf("groq transcription request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("groq transcription failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPReplyBytes))
-	if err != nil {
-		return "", fmt.Errorf("groq read transcription: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		msg := strings.TrimSpace(string(respBytes))
-		if len(msg) > 200 {
-			msg = msg[:200]
-		}
-		return "", &providerError{provider: ProviderGroq, statusCode: resp.StatusCode, message: msg}
-	}
-
-	var decoded struct {
-		Text string `json:"text"`
-	}
-	if err := json.Unmarshal(respBytes, &decoded); err != nil {
-		return "", fmt.Errorf("groq decode transcription: %w", err)
-	}
-	text := strings.TrimSpace(decoded.Text)
-	if text == "" {
-		return "", fmt.Errorf("groq returned an empty transcript")
-	}
-	return text, nil
+	return "", fmt.Errorf("Shuttumani transcription endpoint is not available yet")
 }

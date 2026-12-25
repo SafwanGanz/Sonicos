@@ -14,6 +14,7 @@ import (
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
 	"github.com/SafwanGanz/Sonicos/internal/config"
+	"github.com/SafwanGanz/Sonicos/internal/functions/shuttumani"
 )
 
 const (
@@ -41,13 +42,14 @@ const (
 
 // Settings holds runtime provider configuration and API keys.
 type Settings struct {
-	GeminiAPIKey     string
-	GroqAPIKey       string
-	ElevenLabsAPIKey string
-	TTSProvider      string
-	TTSVoice         string
-	AIProvider       string
-	AIModel          string
+	GeminiAPIKey         string
+	GroqAPIKey           string
+	ElevenLabsAPIKey     string
+	TTSProvider          string
+	TTSVoice             string
+	AIProvider           string
+	AIModel              string
+	ShuttumaniAPIBaseURL string
 }
 
 // PublicStatus exposes non-secret AI/TTS configuration for dashboard and chat status.
@@ -134,6 +136,7 @@ type Manager struct {
 	historyMu   sync.Mutex
 	chatHistory map[string]chatSession
 	now         func() time.Time
+	shuttumani  *shuttumani.Client
 }
 
 var defaultManager = NewManager()
@@ -147,12 +150,18 @@ func NewManager() *Manager {
 		},
 		cooldowns:   make(map[string]time.Time),
 		httpClient:  &http.Client{Timeout: 60 * time.Second},
-		geminiBase:  "https://generativelanguage.googleapis.com/v1beta/models",
-		groqBase:    "https://api.groq.com/openai/v1",
-		elevenBase:  "https://api.elevenlabs.io/v1",
 		chatHistory: make(map[string]chatSession),
 		now:         time.Now,
+		shuttumani:  mustShuttumaniClient(shuttumani.DefaultBaseURL),
 	}
+}
+
+func mustShuttumaniClient(baseURL string) *shuttumani.Client {
+	client, err := shuttumani.NewClient(baseURL)
+	if err != nil {
+		panic(err)
+	}
+	return client
 }
 
 // Default returns the shared global AI/TTS manager.
@@ -161,13 +170,14 @@ func Default() *Manager { return defaultManager }
 // Configure applies startup environment configuration onto the default manager.
 func Configure(cfg config.Config) {
 	defaultManager.ApplyConfig(Settings{
-		GeminiAPIKey:     cfg.GeminiAPIKey,
-		GroqAPIKey:       cfg.GroqAPIKey,
-		ElevenLabsAPIKey: cfg.ElevenLabsAPIKey,
-		TTSProvider:      cfg.TTSProvider,
-		TTSVoice:         cfg.TTSVoice,
-		AIProvider:       cfg.AIProvider,
-		AIModel:          cfg.AIModel,
+		ShuttumaniAPIBaseURL: cfg.ShuttumaniAPIBaseURL,
+		GeminiAPIKey:         cfg.GeminiAPIKey,
+		GroqAPIKey:           cfg.GroqAPIKey,
+		ElevenLabsAPIKey:     cfg.ElevenLabsAPIKey,
+		TTSProvider:          cfg.TTSProvider,
+		TTSVoice:             cfg.TTSVoice,
+		AIProvider:           cfg.AIProvider,
+		AIModel:              cfg.AIModel,
 	})
 }
 
@@ -201,6 +211,19 @@ func (m *Manager) ApplyConfig(s Settings) {
 	if mod := strings.TrimSpace(s.AIModel); mod != "" {
 		m.cfg.AIModel = mod
 	}
+	if base := strings.TrimSpace(s.ShuttumaniAPIBaseURL); base != "" {
+		if client, err := shuttumani.NewClient(base); err == nil {
+			m.shuttumani = client
+		}
+	}
+}
+
+// CheckShuttumaniHealth calls the only currently published Shuttumani operation.
+func (m *Manager) CheckShuttumaniHealth(ctx context.Context) (shuttumani.Health, error) {
+	m.mu.RLock()
+	client := m.shuttumani
+	m.mu.RUnlock()
+	return client.CheckHealth(ctx)
 }
 
 // LoadFromStore overlays persisted bot settings from SQLStore on top of env config.
@@ -401,91 +424,21 @@ func (m *Manager) SynthesizeTTS(ctx context.Context, req TTSRequest) (TTSResult,
 	cfg := m.cfg
 	m.mu.RUnlock()
 
-	pref := NormalizeTTSProvider(req.Provider)
-	if pref == "" {
-		pref = NormalizeTTSProvider(cfg.TTSProvider)
-	}
-	if pref == "" {
-		pref = ProviderAuto
-	}
-
 	voice := strings.TrimSpace(req.Voice)
 	if voice == "" {
 		voice = strings.TrimSpace(cfg.TTSVoice)
 	}
-	mood := strings.TrimSpace(req.Mood)
-
-	order := ttsOrder(pref)
-	var errs []string
-	for _, prov := range order {
-		if prov == ProviderEdge {
-			if req.EdgeFallback == nil {
-				continue
-			}
-			data, err := req.EdgeFallback(ctx, text, voice)
-			if err != nil {
-				errs = append(errs, fmt.Sprintf("edge: %v", err))
-				continue
-			}
-			return TTSResult{Audio: data, Format: "mp3", Provider: ProviderEdge, Voice: voice}, nil
-		}
-
-		if m.isCoolingDown("tts:" + prov) {
-			continue
-		}
-
-		var (
-			audio   []byte
-			format  string
-			usedV   string
-			callErr error
-		)
-		switch prov {
-		case ProviderGemini:
-			if cfg.GeminiAPIKey == "" {
-				continue
-			}
-			audio, format, usedV, callErr = m.synthesizeGeminiTTS(ctx, cfg.GeminiAPIKey, text, voice, mood)
-		case ProviderGroq:
-			if cfg.GroqAPIKey == "" {
-				continue
-			}
-			audio, format, usedV, callErr = m.synthesizeGroqTTS(ctx, cfg.GroqAPIKey, text, voice, mood)
-		case ProviderElevenLabs:
-			if cfg.ElevenLabsAPIKey == "" {
-				continue
-			}
-			audio, format, usedV, callErr = m.synthesizeElevenLabsTTS(ctx, cfg.ElevenLabsAPIKey, text, voice)
-		}
-		if callErr == nil {
-			return TTSResult{Audio: audio, Format: format, Provider: prov, Voice: usedV}, nil
-		}
-		var pErr *providerError
-		if errors.As(callErr, &pErr) && pErr.rateLimited() {
-			m.markCooldown("tts:" + prov)
-		}
-		errs = append(errs, callErr.Error())
+	// Shuttumani's speech operation is not present in its published foundation
+	// API yet. Keep the local Edge path available, but never route to legacy
+	// Gemini, Groq, or ElevenLabs APIs while waiting for that schema.
+	if req.EdgeFallback == nil {
+		return TTSResult{}, errors.New("Shuttumani speech endpoint is not available yet")
 	}
-
-	if len(errs) == 0 {
-		return TTSResult{}, errors.New("no TTS provider is configured or available")
+	data, err := req.EdgeFallback(ctx, text, voice)
+	if err != nil {
+		return TTSResult{}, fmt.Errorf("local Edge speech failed: %w", err)
 	}
-	return TTSResult{}, errors.New(strings.Join(errs, "; "))
-}
-
-func ttsOrder(pref string) []string {
-	switch pref {
-	case ProviderGemini:
-		return []string{ProviderGemini, ProviderEdge}
-	case ProviderGroq:
-		return []string{ProviderGroq, ProviderEdge}
-	case ProviderElevenLabs:
-		return []string{ProviderElevenLabs, ProviderEdge}
-	case ProviderEdge:
-		return []string{ProviderEdge}
-	default:
-		return []string{ProviderGemini, ProviderGroq, ProviderElevenLabs, ProviderEdge}
-	}
+	return TTSResult{Audio: data, Format: "mp3", Provider: ProviderEdge, Voice: voice}, nil
 }
 
 // Ask sends a prompt (and optional image) through configured AI providers with per-chat memory.
@@ -501,86 +454,7 @@ func (m *Manager) Ask(ctx context.Context, req ChatRequest) (ChatResult, error) 
 			return ChatResult{Text: "Conversation context cleared."}, nil
 		}
 	}
-
-	prompt := strings.TrimSpace(req.Prompt)
-	if prompt == "" && len(req.ImageData) == 0 {
-		return ChatResult{}, errors.New("prompt or image is required")
-	}
-	if prompt == "" {
-		prompt = "Describe and explain this image clearly."
-	}
-
-	m.mu.RLock()
-	cfg := m.cfg
-	m.mu.RUnlock()
-
-	pref := NormalizeAIProvider(req.Provider)
-	if pref == "" {
-		pref = NormalizeAIProvider(cfg.AIProvider)
-	}
-	if pref == "" {
-		pref = ProviderAuto
-	}
-
-	sysPrompt := strings.TrimSpace(req.SystemPrompt)
-	if sysPrompt == "" {
-		sysPrompt = defaultSystemPrompt
-	}
-
-	var history []ChatTurn
-	if req.ChatID != "" {
-		history = m.snapshotHistory(req.ChatID)
-	}
-
-	order := []string{ProviderGemini, ProviderGroq}
-	if pref == ProviderGroq {
-		order = []string{ProviderGroq, ProviderGemini}
-	}
-
-	var errs []string
-	for _, prov := range order {
-		if m.isCoolingDown("chat:" + prov) {
-			continue
-		}
-		var (
-			replyText string
-			usedModel string
-			callErr   error
-		)
-		modelOverride := strings.TrimSpace(req.Model)
-		if modelOverride == "" {
-			modelOverride = strings.TrimSpace(cfg.AIModel)
-		}
-
-		switch prov {
-		case ProviderGemini:
-			if cfg.GeminiAPIKey == "" {
-				continue
-			}
-			replyText, usedModel, callErr = m.askGemini(ctx, cfg.GeminiAPIKey, modelOverride, sysPrompt, history, prompt, req.ImageData, req.ImageMIME)
-		case ProviderGroq:
-			if cfg.GroqAPIKey == "" {
-				continue
-			}
-			replyText, usedModel, callErr = m.askGroq(ctx, cfg.GroqAPIKey, modelOverride, sysPrompt, history, prompt, req.ImageData, req.ImageMIME)
-		}
-		if callErr == nil {
-			if req.ChatID != "" {
-				m.appendHistory(req.ChatID, prompt, replyText)
-			}
-			return ChatResult{Text: replyText, Provider: prov, Model: usedModel}, nil
-		}
-		var pErr *providerError
-		if errors.As(callErr, &pErr) && pErr.rateLimited() {
-			m.markCooldown("chat:" + prov)
-		}
-		errs = append(errs, callErr.Error())
-	}
-
-	if len(errs) == 0 {
-		return ChatResult{}, errors.New("no AI API key configured (set GEMINI_API_KEY or GROQ_API_KEY)")
-	}
-	return ChatResult{}, errors.New(strings.Join(errs, "; "))
+	return ChatResult{}, errors.New("Shuttumani chat endpoint is not available yet")
 }
 
 // ResetChat clears conversation memory for chatID.

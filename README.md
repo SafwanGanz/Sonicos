@@ -67,57 +67,17 @@ go vet ./...
 go build -o bin/sonicos ./cmd/sonicos
 ```
 
-### Local LFM3 group-call voice
+### Shuttumani voice API
 
-Group-call `!aicall` uses Liquid AI LFM3-Audio through llama.cpp's native audio
-Realtime WebSocket. It does not send audio to Gemini or use a separate STT/TTS
-provider. LFM3 answers after an audio turn, so it is turn-based rather than
-full-duplex. The bot detects a speech pause in the mixed 16 kHz call audio and
-then sends `input_audio_buffer.commit` followed by `response.create`. Generated
-audio deltas are assembled for the response before call playback to avoid gaps
-when the local model emits chunks unevenly; playback starts after generation
-completes.
+Sonicos uses Shuttumani for its AI API base URL. Set
+`SHUTTUMANI_API_BASE_URL` in `.env`; it defaults to
+`https://ai.safwanganz.tech`. `!doctor` checks the documented `GET /health`
+endpoint.
 
-Start llama.cpp with the model and a build that includes the `/v1/realtime`
-conversation endpoint (LFM3 support is documented for b11960 / v0.8.0 and newer):
-
-```sh
-llama-server -hf LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M --temp 0 --port 8080
-```
-
-Configure Sonicos in `.env`:
-
-```dotenv
-LFM3_BASE_URL=https://ai.safwanganz.tech/v1
-LFM3_MODEL=LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M
-```
-
-The built-in default points at the HTTPS endpoint above if `LFM3_BASE_URL` is
-unset. Set it explicitly for a different server or a local SSH tunnel.
-
-To use a local llama.cpp server instead, set `LFM3_BASE_URL` to
-`http://127.0.0.1:8080/v1`. When that server runs on the Azure VM and Sonicos
-runs locally, create the SSH tunnel in a separate terminal:
-
-```sh
-ssh -N -L 8080:127.0.0.1:8080 azure-vm
-```
-
-Then start Sonicos from the project directory:
-
-```sh
-go build -o bin/sonicos ./cmd/sonicos
-./bin/sonicos
-```
-
-Join an active group call and run `!aicall`. To exercise the local model without
-WhatsApp, convert a short spoken question to the required input format and run
-the standalone probe:
-
-```sh
-ffmpeg -i question.m4a -ac 1 -ar 16000 -sample_fmt s16 question-16k.wav
-go run ./cmd/lfm3check -input question-16k.wav -output lfm3-response.wav
-```
+Shuttumani currently publishes only its health endpoint. Chat, transcription,
+speech generation, model listing, system status, and realtime voice remain
+unavailable until those operations and their schemas are published. Sonicos
+does not send those requests to its former AI providers as a fallback.
 
 Run the protocol, audio-buffer, call-bridge, and WAV tests with:
 
@@ -165,15 +125,15 @@ Examples use the default prefix. No new API keys are required to start Sonicos.
 
 | Command | Behavior |
 |---|---|
-| `!doctor` | Owner-only storage read, tool discovery and AI key configuration check. This does not validate credentials with providers. |
+| `!doctor` | Owner-only storage, media tool, and Shuttumani health check. |
 | `!auto when rules \| Be kind` | Group admins can create a keyword reply. Use `!auto replies` and `!auto remove reply <id>` to manage it. |
 | `!auto every 7d Weekly check-in` | Start a recurring announcement. Use `!auto schedules` and `!auto remove schedule <id>`. These share existing FAQ and reminder storage. |
-| `!catchup on` | Admins can announce and start a temporary group summary session. Configure Gemini or Groq first. |
-| `!catchup 8h` | Members can request a public AI summary for a window up to 24 hours. Use `!catchup status` or have an admin run `!catchup off` to clear it. |
-| `!short` and `!tasks` | Reply to a voice note to get a summary or action items. Audio goes to Groq for transcription and the transcript goes to the configured AI service. |
+| `!catchup on` | Admins can announce a temporary group summary session. AI summaries require the Shuttumani chat endpoint, which is not published yet. |
+| `!catchup 8h` | Members can request a public AI summary for a window up to 24 hours when Shuttumani chat is available. |
+| `!stt`, `!short` and `!tasks` | Voice transcription and summaries require Shuttumani transcription and chat endpoints, which are not published yet. |
 | `!shazam` | Reply to ordinary audio or video up to 24 MiB. FFmpeg extracts up to 12 seconds of audio for AudD. Requires `AUDD_API_TOKEN`. |
 
-Catch-up is off by default. Obtain group agreement before enabling it. Each session keeps the latest 200 eligible group texts in memory, with up to 400 bytes per text. It excludes commands, view-once messages and media. A summary request sends selected excerpts to an external AI provider. The session ends on restart, after 24 hours or when turned off. This is independent of queue storage. Provider charges and data policies may apply.
+Catch-up is off by default. Obtain group agreement before enabling it. Each session keeps the latest 200 eligible group texts in memory, with up to 400 bytes per text. It excludes commands, view-once messages and media. The session ends on restart, after 24 hours or when turned off. Summary generation stays unavailable until Shuttumani publishes chat.
 
 ### Queue upgrades and retention
 

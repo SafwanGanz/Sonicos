@@ -1,5 +1,5 @@
-// lfm3check sends one PCM16 WAV utterance through llama.cpp's native audio
-// realtime conversation API and writes the model's native audio response.
+// lfm3check is retained for WAV utilities; realtime is unavailable until its
+// Shuttumani protocol is published.
 package main
 
 import (
@@ -44,8 +44,6 @@ func run(inputPath, outputPath string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	session, err := lfm3.Dial(ctx, lfm3.Config{
-		BaseURL:      strings.TrimSpace(os.Getenv("LFM3_BASE_URL")),
-		Model:        strings.TrimSpace(os.Getenv("LFM3_MODEL")),
 		Instructions: "You are Sonicos, a helpful voice assistant. Answer the spoken question briefly and naturally.",
 	})
 	if err != nil {

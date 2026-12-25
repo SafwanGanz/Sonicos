@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -65,46 +64,7 @@ type lfm3AICall struct {
 }
 
 func connectLFM3VoiceSession(ctx context.Context, chatID string) (*lfm3AICall, error) {
-	baseURL := strings.TrimSpace(os.Getenv("LFM3_BASE_URL"))
-	if baseURL == "" {
-		baseURL = lfm3.DefaultBaseURL
-	}
-	model := strings.TrimSpace(os.Getenv("LFM3_MODEL"))
-	if model == "" {
-		model = "LiquidAI/LFM3-Audio-2B-GGUF:Q4_K_M"
-	}
-	slog.Info("connecting Sonicos Voice to LFM3", "base_url", baseURL, "model", model)
-	config := lfm3.Config{
-		BaseURL:      baseURL,
-		Model:        model,
-		Instructions: lfm3SystemInstruction(chatID),
-	}
-	dialCtx, dialCancel := context.WithTimeout(ctx, 15*time.Second)
-	session, err := lfm3.Dial(dialCtx, config)
-	dialCancel()
-	if err != nil {
-		return nil, err
-	}
-	if session.InputRate != meowcaller.SampleRate {
-		_ = session.Close()
-		return nil, fmt.Errorf("llama.cpp selected %d Hz input, but the WhatsApp call bridge supplies %d Hz", session.InputRate, meowcaller.SampleRate)
-	}
-	callCtx, cancel := context.WithCancel(context.Background())
-	output := newLFM3PCMSource(session.OutputRate)
-	call := &lfm3AICall{
-		session:       session,
-		config:        config,
-		cancel:        cancel,
-		input:         make(chan lfm3InputEvent, lfm3InputQueueCapacity),
-		player:        meowcaller.NewPlayer(),
-		output:        output,
-		responseAudio: &lfm3ResponseAudioBuffer{},
-		chatID:        chatID,
-	}
-	call.player.Play(output)
-	go call.writeLoop(callCtx)
-	go call.readLoop(callCtx)
-	return call, nil
+	return nil, lfm3.ErrRealtimeUnavailable
 }
 
 func lfm3SystemInstruction(chatID string) string {

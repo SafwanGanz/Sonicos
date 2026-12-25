@@ -61,6 +61,23 @@ func TestLoadBotModeAndSudoNumbers(t *testing.T) {
 	}
 }
 
+func TestLoadShuttumaniBaseURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "file:./data/test.db")
+	t.Setenv("SHUTTUMANI_API_BASE_URL", "https://voice.example.test/root/")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ShuttumaniAPIBaseURL != "https://voice.example.test/root" {
+		t.Fatalf("unexpected Shuttumani base URL %q", cfg.ShuttumaniAPIBaseURL)
+	}
+
+	t.Setenv("SHUTTUMANI_API_BASE_URL", "file:///tmp/api")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected invalid Shuttumani base URL error")
+	}
+}
+
 func TestLoadDotEnvDoesNotOverrideExistingEnv(t *testing.T) {
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")

@@ -54,7 +54,7 @@ func aiCallCommand(ctx context.Context, msg command.Message, args []string, repl
 	}
 	if err := streaming.StartAICall(ctx, groupJID); err != nil {
 		slog.Warn("Sonicos Voice failed to start", "error", err)
-		return reply(ctx, command.Reply{Text: "Sonicos Voice couldn't connect to the local LFM3 server. Check LFM3_BASE_URL, the configured model, and the llama.cpp server logs."})
+		return reply(ctx, command.Reply{Text: "Sonicos Voice is unavailable because Shuttumani's realtime endpoint is not published yet."})
 	}
 	return reply(ctx, command.Reply{Text: "Sonicos Voice is active in this call. Use !aicall stop to turn it off."})
 }

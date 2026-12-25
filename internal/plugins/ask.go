@@ -188,14 +188,6 @@ func watchAIChat(ctx context.Context, msg command.Message, reply command.ReplyFu
 }
 
 func askAndReply(ctx context.Context, msg command.Message, prompt string, voiceReply, notifyErrors bool, reply command.ReplyFunc) error {
-	st := ai.Default().Status()
-	if !st.GeminiConfigured && !st.GroqConfigured {
-		if !notifyErrors {
-			return nil
-		}
-		return reply(ctx, command.Reply{Text: "No AI provider API key is configured. Set `GEMINI_API_KEY` or `GROQ_API_KEY`, or configure one in the web dashboard Settings."})
-	}
-
 	var imgData []byte
 	var imgMIME string
 	if att, ok := downloadAskImage(ctx, msg); ok {
@@ -233,7 +225,7 @@ func askAndReply(ctx context.Context, msg command.Message, prompt string, voiceR
 		if !notifyErrors {
 			return nil
 		}
-		return reply(ctx, command.Reply{Text: "❌ AI service could not answer right now. Please try again in a moment."})
+		return reply(ctx, command.Reply{Text: "❌ Shuttumani's chat endpoint is not available yet."})
 	}
 
 	if !voiceReply {

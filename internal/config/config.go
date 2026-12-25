@@ -11,35 +11,38 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/SafwanGanz/Sonicos/internal/functions/shuttumani"
 )
 
 type Config struct {
-	DatabaseDriver      string
-	DatabaseURL         string
-	Prefix              string
-	Workers             int
-	QueueSize           int
-	CommandTimeout      time.Duration
-	LogLevel            string
-	DashboardPassword   string
-	Port                string
-	PortExplicit        bool
-	CORSAllowedOrigins  []string
-	CloudPlatform       string
-	HasPersistentVolume bool
-	CloudEphemeral      bool
-	AutoApproveRequests bool
-	BlockedNumbers      []string
-	OwnerJIDs           []string
-	SudoNumbers         []string
-	BotMode             string
-	GeminiAPIKey        string
-	GroqAPIKey          string
-	ElevenLabsAPIKey    string
-	TTSProvider         string
-	TTSVoice            string
-	AIProvider          string
-	AIModel             string
+	ShuttumaniAPIBaseURL string
+	DatabaseDriver       string
+	DatabaseURL          string
+	Prefix               string
+	Workers              int
+	QueueSize            int
+	CommandTimeout       time.Duration
+	LogLevel             string
+	DashboardPassword    string
+	Port                 string
+	PortExplicit         bool
+	CORSAllowedOrigins   []string
+	CloudPlatform        string
+	HasPersistentVolume  bool
+	CloudEphemeral       bool
+	AutoApproveRequests  bool
+	BlockedNumbers       []string
+	OwnerJIDs            []string
+	SudoNumbers          []string
+	BotMode              string
+	GeminiAPIKey         string
+	GroqAPIKey           string
+	ElevenLabsAPIKey     string
+	TTSProvider          string
+	TTSVoice             string
+	AIProvider           string
+	AIModel              string
 }
 
 func Load() (Config, error) {
@@ -87,29 +90,33 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		DatabaseDriver:      dbDriver,
-		DatabaseURL:         dbURL,
-		Prefix:              prefix,
-		LogLevel:            strings.ToLower(env("LOG_LEVEL", "info")),
-		DashboardPassword:   strings.TrimSpace(os.Getenv("DASHBOARD_PASSWORD")),
-		Port:                port,
-		PortExplicit:        rawPort != "",
-		CORSAllowedOrigins:  splitCSV(os.Getenv("CORS_ALLOWED_ORIGINS")),
-		CloudPlatform:       platform,
-		HasPersistentVolume: hasVolume,
-		CloudEphemeral:      ephemeralStorage(platform, dbDriver, dbURL),
-		AutoApproveRequests: envBool("AUTO_APPROVE_REQUESTS", false),
-		BlockedNumbers:      splitCSV(os.Getenv("BLOCKED_NUMBERS")),
-		OwnerJIDs:           mergeCSV(splitCSV(os.Getenv("BOT_OWNER_JIDS")), splitCSV(os.Getenv("BOT_OWNER"))),
-		SudoNumbers:         mergeCSV(splitCSV(os.Getenv("BOT_SUDO")), splitCSV(os.Getenv("SUDO_NUMBERS"))),
-		BotMode:             botMode,
-		GeminiAPIKey:        strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
-		GroqAPIKey:          strings.TrimSpace(os.Getenv("GROQ_API_KEY")),
-		ElevenLabsAPIKey:    strings.TrimSpace(os.Getenv("ELEVENLABS_API_KEY")),
-		TTSProvider:         strings.ToLower(env("TTS_PROVIDER", "auto")),
-		TTSVoice:            strings.TrimSpace(os.Getenv("TTS_VOICE")),
-		AIProvider:          strings.ToLower(env("AI_PROVIDER", "auto")),
-		AIModel:             strings.TrimSpace(os.Getenv("AI_MODEL")),
+		ShuttumaniAPIBaseURL: strings.TrimRight(env("SHUTTUMANI_API_BASE_URL", shuttumani.DefaultBaseURL), "/"),
+		DatabaseDriver:       dbDriver,
+		DatabaseURL:          dbURL,
+		Prefix:               prefix,
+		LogLevel:             strings.ToLower(env("LOG_LEVEL", "info")),
+		DashboardPassword:    strings.TrimSpace(os.Getenv("DASHBOARD_PASSWORD")),
+		Port:                 port,
+		PortExplicit:         rawPort != "",
+		CORSAllowedOrigins:   splitCSV(os.Getenv("CORS_ALLOWED_ORIGINS")),
+		CloudPlatform:        platform,
+		HasPersistentVolume:  hasVolume,
+		CloudEphemeral:       ephemeralStorage(platform, dbDriver, dbURL),
+		AutoApproveRequests:  envBool("AUTO_APPROVE_REQUESTS", false),
+		BlockedNumbers:       splitCSV(os.Getenv("BLOCKED_NUMBERS")),
+		OwnerJIDs:            mergeCSV(splitCSV(os.Getenv("BOT_OWNER_JIDS")), splitCSV(os.Getenv("BOT_OWNER"))),
+		SudoNumbers:          mergeCSV(splitCSV(os.Getenv("BOT_SUDO")), splitCSV(os.Getenv("SUDO_NUMBERS"))),
+		BotMode:              botMode,
+		GeminiAPIKey:         strings.TrimSpace(os.Getenv("GEMINI_API_KEY")),
+		GroqAPIKey:           strings.TrimSpace(os.Getenv("GROQ_API_KEY")),
+		ElevenLabsAPIKey:     strings.TrimSpace(os.Getenv("ELEVENLABS_API_KEY")),
+		TTSProvider:          strings.ToLower(env("TTS_PROVIDER", "auto")),
+		TTSVoice:             strings.TrimSpace(os.Getenv("TTS_VOICE")),
+		AIProvider:           strings.ToLower(env("AI_PROVIDER", "auto")),
+		AIModel:              strings.TrimSpace(os.Getenv("AI_MODEL")),
+	}
+	if _, err := shuttumani.NewClient(cfg.ShuttumaniAPIBaseURL); err != nil {
+		return Config{}, err
 	}
 
 	cfg.CommandTimeout, err = envDuration("COMMAND_TIMEOUT", 300*time.Second)

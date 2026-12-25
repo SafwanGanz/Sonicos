@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
 	"github.com/SafwanGanz/Sonicos/internal/config"
@@ -47,5 +48,12 @@ func doctor(ctx context.Context, msg command.Message, _ []string, reply command.
 	}
 	st := ai.Default().Status()
 	fmt.Fprintf(&out, "\n\n── *AI keys configured* ──\n> *Gemini:* %t\n> *Groq:* %t\n> *ElevenLabs:* %t", st.GeminiConfigured, st.GroqConfigured, st.ElevenLabsConfigured)
+	healthCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	if health, err := ai.Default().CheckShuttumaniHealth(healthCtx); err == nil {
+		fmt.Fprintf(&out, "\n\n── *Shuttumani* ──\n> *Health:* %s", health.Status)
+	} else {
+		out.WriteString("\n\n── *Shuttumani* ──\n> *Health:* unavailable")
+	}
 	return reply(ctx, command.Reply{Text: out.String()})
 }

@@ -26,7 +26,7 @@ func init() {
 		Name:        "stt",
 		Aliases:     []string{"transcribe", "voicetotext"},
 		Category:    "Utilities",
-		Description: "Transcribe a replied voice note or audio message using Groq Whisper: !stt [lang]",
+		Description: "Transcribe a replied voice note or audio message: !stt [lang]",
 		Handler:     sttCmd,
 	})
 	command.Register(command.Command{
