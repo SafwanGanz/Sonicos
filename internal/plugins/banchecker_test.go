@@ -49,6 +49,29 @@ func TestBanCheckCardStatus(t *testing.T) {
 	}
 }
 
+func TestBanCheckCardTimestampUsesResultTime(t *testing.T) {
+	fallback := time.Date(2026, time.December, 30, 0, 0, 0, 0, time.UTC)
+	banTime := time.Date(2026, time.December, 27, 1, 15, 0, 0, time.UTC)
+	checkedAt := time.Date(2026, time.December, 28, 1, 15, 0, 0, time.UTC)
+	result := banCheckResult{
+		BanTime:   json.RawMessage(`"2026-12-27T01:15:00Z"`),
+		CheckedAt: json.RawMessage(`"2026-12-28T01:15:00Z"`),
+	}
+	if got := banCheckCardTimestamp(result, fallback); !got.Equal(banTime) {
+		t.Fatalf("card timestamp = %s, want ban time %s", got, banTime)
+	}
+
+	result.BanTime = json.RawMessage(`null`)
+	if got := banCheckCardTimestamp(result, fallback); !got.Equal(checkedAt) {
+		t.Fatalf("card timestamp = %s, want checked_at %s", got, checkedAt)
+	}
+
+	result.CheckedAt = nil
+	if got := banCheckCardTimestamp(result, fallback); !got.Equal(fallback) {
+		t.Fatalf("card timestamp = %s, want fallback %s", got, fallback)
+	}
+}
+
 func TestBanCheckerEndpointUsesEnvironmentOverrideAndDefault(t *testing.T) {
 	t.Setenv("WHATSBANCHECK_API_URL", "")
 	if got := banCheckerEndpoint(); got != banCheckerAPIURL {

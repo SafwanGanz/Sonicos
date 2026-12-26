@@ -33,6 +33,7 @@ type banCheckResult struct {
 	BanTime    json.RawMessage `json:"ban_time"`
 	BanReason  json.RawMessage `json:"ban_reason"`
 	AppealTime json.RawMessage `json:"appeal_time"`
+	CheckedAt  json.RawMessage `json:"checked_at"`
 	Credit     string          `json:"credit"`
 }
 
@@ -95,7 +96,7 @@ func runBanCheck(ctx context.Context, number string, includeCard bool, reply com
 	if !includeCard {
 		return reply(ctx, command.Reply{Text: caption})
 	}
-	data, thumb, width, height, err := welcomecard.GenerateBanCheckCardJPEG(number, banCheckCardStatus(result.Status), time.Now())
+	data, thumb, width, height, err := welcomecard.GenerateBanCheckCardJPEG(number, banCheckCardStatus(result.Status), banCheckCardTimestamp(result, time.Now()))
 	if err != nil {
 		slog.Warn("render ban-check status card failed", "error", err)
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("%s\n\n⚠️ Card rendering failed: %v", caption, err)})
@@ -119,6 +120,15 @@ func banCheckCardStatus(status string) string {
 	default:
 		return "UNKNOWN"
 	}
+}
+
+func banCheckCardTimestamp(result banCheckResult, fallback time.Time) time.Time {
+	for _, raw := range []json.RawMessage{result.BanTime, result.CheckedAt} {
+		if timestamp, ok := parseBanCheckResultTime(raw); ok {
+			return timestamp
+		}
+	}
+	return fallback
 }
 
 func banCheckerEndpoint() string {
@@ -215,27 +225,29 @@ func formatBanCheckField(raw json.RawMessage) string {
 }
 
 func formatBanCheckTimestamp(raw json.RawMessage, location *time.Location) string {
+	if timestamp, ok := parseBanCheckResultTime(raw); ok {
+		return timestamp.In(location).Format("02 Jan 2006, 03:04 PM")
+	}
+	return formatBanCheckField(raw)
+}
+
+func parseBanCheckResultTime(raw json.RawMessage) (time.Time, bool) {
 	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
-		return "—"
+		return time.Time{}, false
 	}
 	var value string
 	if err := json.Unmarshal(raw, &value); err == nil {
 		value = strings.TrimSpace(value)
 		if value == "" {
-			return "—"
+			return time.Time{}, false
 		}
-		if timestamp, ok := parseBanCheckTimestamp(value); ok {
-			return timestamp.In(location).Format("02 Jan 2006, 03:04 PM")
-		}
-		return value
+		return parseBanCheckTimestamp(value)
 	}
 	var number json.Number
 	if err := json.Unmarshal(raw, &number); err == nil {
-		if timestamp, ok := parseBanCheckUnixTimestamp(number.String()); ok {
-			return timestamp.In(location).Format("02 Jan 2006, 03:04 PM")
-		}
+		return parseBanCheckUnixTimestamp(number.String())
 	}
-	return formatBanCheckField(raw)
+	return time.Time{}, false
 }
 
 func parseBanCheckTimestamp(value string) (time.Time, bool) {
