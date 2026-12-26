@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"unicode"
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
+	"github.com/SafwanGanz/Sonicos/internal/functions/welcomecard"
 )
 
 const (
@@ -42,7 +44,7 @@ func init() {
 	command.Register(command.Command{
 		Name:        "statsban",
 		Category:    "Utilities",
-		Description: "Check the ban status of a phone number: !statsban <number>",
+		Description: "Check a phone number's ban status and return a status card",
 		Handler:     banCheckNumber,
 	})
 }
@@ -59,7 +61,7 @@ func banCheckSelf(ctx context.Context, msg command.Message, _ []string, reply co
 	if number == "" {
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("I couldn't find your phone number. Use `%sstatsban <number>` to check a number directly.", prefix)})
 	}
-	return runBanCheck(ctx, number, reply)
+	return runBanCheck(ctx, number, false, reply)
 }
 
 func banCheckNumber(ctx context.Context, _ command.Message, args []string, reply command.ReplyFunc) error {
@@ -71,20 +73,54 @@ func banCheckNumber(ctx context.Context, _ command.Message, args []string, reply
 	if err != nil {
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("Invalid phone number. Include the country code, for example `%sstatsban +919562123456`.", prefix)})
 	}
-	return runBanCheck(ctx, number, reply)
+	return runBanCheck(ctx, number, true, reply)
 }
 
-func runBanCheck(ctx context.Context, number string, reply command.ReplyFunc) error {
+func runBanCheck(ctx context.Context, number string, includeCard bool, reply command.ReplyFunc) error {
 	apiKey := strings.TrimSpace(os.Getenv("WHATSBANCHECK_API_KEY"))
 	if apiKey == "" {
 		return reply(ctx, command.Reply{Text: "Ban checker is not configured. Set `WHATSBANCHECK_API_KEY` to enable it."})
 	}
 
-	result, err := fetchBanCheck(ctx, banCheckerHTTPClient, banCheckerAPIURL, apiKey, number)
+	result, err := fetchBanCheck(ctx, banCheckerHTTPClient, banCheckerEndpoint(), apiKey, number)
 	if err != nil {
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("❌ Ban-check API request failed: %v", err)})
 	}
-	return reply(ctx, command.Reply{Text: formatBanCheckResult(result, number)})
+	caption := formatBanCheckResult(result, number)
+	if !includeCard {
+		return reply(ctx, command.Reply{Text: caption})
+	}
+	data, thumb, width, height, err := welcomecard.GenerateBanCheckCardJPEG(number, banCheckCardStatus(result.Status), time.Now())
+	if err != nil {
+		slog.Warn("render ban-check status card failed", "error", err)
+		return reply(ctx, command.Reply{Text: fmt.Sprintf("%s\n\n⚠️ Card rendering failed: %v", caption, err)})
+	}
+	return reply(ctx, command.Reply{Image: &command.ImageReply{
+		Data:     data,
+		Thumb:    thumb,
+		MIMEType: "image/jpeg",
+		Width:    uint32(width),
+		Height:   uint32(height),
+		Caption:  caption,
+	}})
+}
+
+func banCheckCardStatus(status string) string {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "banned":
+		return "BANNED"
+	case "not banned", "registered":
+		return "ACTIVE"
+	default:
+		return "UNKNOWN"
+	}
+}
+
+func banCheckerEndpoint() string {
+	if endpoint := strings.TrimSpace(os.Getenv("WHATSBANCHECK_API_URL")); endpoint != "" {
+		return endpoint
+	}
+	return banCheckerAPIURL
 }
 
 func fetchBanCheck(ctx context.Context, client *http.Client, endpoint, apiKey, number string) (banCheckResult, error) {

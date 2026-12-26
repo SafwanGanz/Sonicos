@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	command "github.com/SafwanGanz/Sonicos/internal/commands"
 )
 
 func TestNormalizeBanCheckNumber(t *testing.T) {
@@ -25,6 +27,36 @@ func TestNormalizeBanCheckNumber(t *testing.T) {
 		if (err == nil) != tt.ok || got != tt.want {
 			t.Errorf("normalizeBanCheckNumber(%q) = %q, %v; want %q, ok=%v", tt.input, got, err, tt.want, tt.ok)
 		}
+	}
+}
+
+func TestBanCheckCardStatus(t *testing.T) {
+	tests := []struct {
+		status string
+		want   string
+	}{
+		{status: "Banned", want: "BANNED"},
+		{status: "Not banned", want: "ACTIVE"},
+		{status: "Registered", want: "ACTIVE"},
+		{status: "Checking", want: "UNKNOWN"},
+	}
+	for _, tt := range tests {
+		if got := banCheckCardStatus(tt.status); got != tt.want {
+			t.Errorf("banCheckCardStatus(%q) = %q, want %q", tt.status, got, tt.want)
+		}
+	}
+}
+
+func TestBanCheckerEndpointUsesEnvironmentOverrideAndDefault(t *testing.T) {
+	t.Setenv("WHATSBANCHECK_API_URL", "")
+	if got := banCheckerEndpoint(); got != banCheckerAPIURL {
+		t.Fatalf("default endpoint = %q, want %q", got, banCheckerAPIURL)
+	}
+
+	const override = "https://example.test/check"
+	t.Setenv("WHATSBANCHECK_API_URL", "  "+override+"  ")
+	if got := banCheckerEndpoint(); got != override {
+		t.Fatalf("configured endpoint = %q, want %q", got, override)
 	}
 }
 
@@ -48,6 +80,39 @@ func TestFetchBanCheckSendsExpectedRequestAndFormatsResult(t *testing.T) {
 	for _, want := range []string{"*Status:* Not banned", "*Reason:* No ban on this number", "*Ban time:* —", "*API:* BanCheck API"} {
 		if !strings.Contains(formatted, want) {
 			t.Errorf("formatted result missing %q: %s", want, formatted)
+		}
+	}
+}
+
+func TestStatsBanRepliesWithCardAndAPIResultCaption(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"number":"+919562123456","status":"Not banned","reason":"No ban on this number","ban_time":null,"ban_reason":null,"appeal_time":null,"credit":"BanCheck API"}`))
+	}))
+	defer server.Close()
+
+	t.Setenv("WHATSBANCHECK_API_URL", server.URL)
+	t.Setenv("WHATSBANCHECK_API_KEY", "test-key")
+	originalClient := banCheckerHTTPClient
+	banCheckerHTTPClient = server.Client()
+	defer func() { banCheckerHTTPClient = originalClient }()
+
+	var got command.Reply
+	err := banCheckNumber(t.Context(), command.Message{}, []string{"+919562123456"}, func(_ context.Context, reply command.Reply) error {
+		got = reply
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Image == nil || len(got.Image.Data) == 0 {
+		t.Fatal("expected statsban to attach a card image")
+	}
+	if got.Image.MIMEType != "image/jpeg" || got.Image.Width != 1200 || got.Image.Height != 384 {
+		t.Fatalf("unexpected image metadata: %+v", got.Image)
+	}
+	for _, want := range []string{"*Status:* Not banned", "*Reason:* No ban on this number", "*API:* BanCheck API"} {
+		if !strings.Contains(got.Image.Caption, want) {
+			t.Errorf("caption missing %q: %s", want, got.Image.Caption)
 		}
 	}
 }
