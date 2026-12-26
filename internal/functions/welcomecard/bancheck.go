@@ -108,7 +108,7 @@ func GenerateBanCheckCardJPEG(number, status string, checkedAt time.Time) ([]byt
 }
 
 func formatBanCheckCardTime(checkedAt time.Time, location *time.Location) string {
-	return checkedAt.In(location).Format("Jan 02, 2006 • 15:04 MST")
+	return checkedAt.In(location).Format("Jan 02, 2006 • 03:04 PM")
 }
 
 func banCheckStatusKey(status string) string {

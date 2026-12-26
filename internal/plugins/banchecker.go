@@ -225,14 +225,14 @@ func formatBanCheckTimestamp(raw json.RawMessage, location *time.Location) strin
 			return "—"
 		}
 		if timestamp, ok := parseBanCheckTimestamp(value); ok {
-			return timestamp.In(location).Format("02 Jan 2006, 15:04 MST")
+			return timestamp.In(location).Format("02 Jan 2006, 03:04 PM")
 		}
 		return value
 	}
 	var number json.Number
 	if err := json.Unmarshal(raw, &number); err == nil {
 		if timestamp, ok := parseBanCheckUnixTimestamp(number.String()); ok {
-			return timestamp.In(location).Format("02 Jan 2006, 15:04 MST")
+			return timestamp.In(location).Format("02 Jan 2006, 03:04 PM")
 		}
 	}
 	return formatBanCheckField(raw)

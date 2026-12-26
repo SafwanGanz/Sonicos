@@ -89,7 +89,7 @@ func TestFetchBanCheckSendsExpectedRequestAndFormatsResult(t *testing.T) {
 	}
 }
 
-func TestBanCheckTimesUseKolkataTimezoneAnd24HourFormat(t *testing.T) {
+func TestBanCheckTimesUseKolkataTimezoneAnd12HourFormat(t *testing.T) {
 	appealTime, err := json.Marshal(time.Date(2026, time.December, 27, 10, 15, 0, 0, time.UTC).UnixMilli())
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestBanCheckTimesUseKolkataTimezoneAnd24HourFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"*Ban time:* 27 Dec 2026, 06:45 IST", "*Appeal time:* 27 Dec 2026, 15:45 IST"} {
+	for _, want := range []string{"*Ban time:* 27 Dec 2026, 06:45 AM", "*Appeal time:* 27 Dec 2026, 03:45 PM"} {
 		if !strings.Contains(caption, want) {
 			t.Errorf("formatted caption missing %q: %s", want, caption)
 		}

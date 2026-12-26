@@ -41,13 +41,13 @@ func TestGenerateBanCheckCardJPEG(t *testing.T) {
 	}
 }
 
-func TestFormatBanCheckCardTimeUsesKolkata24HourClock(t *testing.T) {
+func TestFormatBanCheckCardTimeUsesKolkata12HourClock(t *testing.T) {
 	location, err := time.LoadLocation("Asia/Kolkata")
 	if err != nil {
 		t.Fatal(err)
 	}
 	checkedAt := time.Date(2026, time.December, 27, 1, 15, 0, 0, time.UTC)
-	if got, want := formatBanCheckCardTime(checkedAt, location), "Dec 27, 2026 • 06:45 IST"; got != want {
+	if got, want := formatBanCheckCardTime(checkedAt, location), "Dec 27, 2026 • 06:45 AM"; got != want {
 		t.Fatalf("formatted time = %q, want %q", got, want)
 	}
 }
