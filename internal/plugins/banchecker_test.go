@@ -2,10 +2,12 @@ package plugins
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
 )
@@ -76,10 +78,34 @@ func TestFetchBanCheckSendsExpectedRequestAndFormatsResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	formatted := formatBanCheckResult(result, "+919562123456")
+	formatted, err := formatBanCheckResult(result, "+919562123456")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{"*Status:* Not banned", "*Reason:* No ban on this number", "*Ban time:* —", "*API:* BanCheck API"} {
 		if !strings.Contains(formatted, want) {
 			t.Errorf("formatted result missing %q: %s", want, formatted)
+		}
+	}
+}
+
+func TestBanCheckTimesUseKolkataTimezoneAnd24HourFormat(t *testing.T) {
+	appealTime, err := json.Marshal(time.Date(2026, time.December, 27, 10, 15, 0, 0, time.UTC).UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caption, err := formatBanCheckResult(banCheckResult{
+		Number:     "+919562123456",
+		Status:     "Banned",
+		BanTime:    json.RawMessage(`"2026-12-27T01:15:00Z"`),
+		AppealTime: appealTime,
+	}, "+919562123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"*Ban time:* 27 Dec 2026, 06:45 IST", "*Appeal time:* 27 Dec 2026, 15:45 IST"} {
+		if !strings.Contains(caption, want) {
+			t.Errorf("formatted caption missing %q: %s", want, caption)
 		}
 	}
 }

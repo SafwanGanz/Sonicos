@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata"
 	"unicode"
 
 	command "github.com/SafwanGanz/Sonicos/internal/commands"
@@ -86,7 +88,10 @@ func runBanCheck(ctx context.Context, number string, includeCard bool, reply com
 	if err != nil {
 		return reply(ctx, command.Reply{Text: fmt.Sprintf("❌ Ban-check API request failed: %v", err)})
 	}
-	caption := formatBanCheckResult(result, number)
+	caption, err := formatBanCheckResult(result, number)
+	if err != nil {
+		return reply(ctx, command.Reply{Text: fmt.Sprintf("❌ Could not format ban-check times: %v", err)})
+	}
 	if !includeCard {
 		return reply(ctx, command.Reply{Text: caption})
 	}
@@ -167,7 +172,11 @@ func fetchBanCheck(ctx context.Context, client *http.Client, endpoint, apiKey, n
 	return result, nil
 }
 
-func formatBanCheckResult(result banCheckResult, requestedNumber string) string {
+func formatBanCheckResult(result banCheckResult, requestedNumber string) (string, error) {
+	location, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		return "", fmt.Errorf("load Asia/Kolkata timezone: %w", err)
+	}
 	number := strings.TrimSpace(result.Number)
 	if number == "" {
 		number = requestedNumber
@@ -181,18 +190,18 @@ func formatBanCheckResult(result banCheckResult, requestedNumber string) string 
 		number,
 		strings.TrimSpace(result.Status),
 		reason,
-		formatBanCheckField(result.BanTime),
+		formatBanCheckTimestamp(result.BanTime, location),
 		formatBanCheckField(result.BanReason),
-		formatBanCheckField(result.AppealTime),
+		formatBanCheckTimestamp(result.AppealTime, location),
 	)
 	if credit := strings.TrimSpace(result.Credit); credit != "" {
 		text += "\n> *API:* " + credit
 	}
-	return text
+	return text, nil
 }
 
 func formatBanCheckField(raw json.RawMessage) string {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
 		return "—"
 	}
 	var value string
@@ -203,6 +212,71 @@ func formatBanCheckField(raw json.RawMessage) string {
 		return value
 	}
 	return string(raw)
+}
+
+func formatBanCheckTimestamp(raw json.RawMessage, location *time.Location) string {
+	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
+		return "—"
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err == nil {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return "—"
+		}
+		if timestamp, ok := parseBanCheckTimestamp(value); ok {
+			return timestamp.In(location).Format("02 Jan 2006, 15:04 MST")
+		}
+		return value
+	}
+	var number json.Number
+	if err := json.Unmarshal(raw, &number); err == nil {
+		if timestamp, ok := parseBanCheckUnixTimestamp(number.String()); ok {
+			return timestamp.In(location).Format("02 Jan 2006, 15:04 MST")
+		}
+	}
+	return formatBanCheckField(raw)
+}
+
+func parseBanCheckTimestamp(value string) (time.Time, bool) {
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		time.RFC1123Z,
+		time.RFC1123,
+		"2006-01-02 15:04:05.999999999 -0700 MST",
+		"2006-01-02 15:04:05.999999999 -07:00",
+	} {
+		if timestamp, err := time.Parse(layout, value); err == nil {
+			return timestamp, true
+		}
+	}
+	for _, layout := range []string{
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02",
+	} {
+		if timestamp, err := time.ParseInLocation(layout, value, time.UTC); err == nil {
+			return timestamp, true
+		}
+	}
+	return parseBanCheckUnixTimestamp(value)
+}
+
+func parseBanCheckUnixTimestamp(value string) (time.Time, bool) {
+	unix, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	switch {
+	case unix >= 1_000_000_000_000_000_000 || unix <= -1_000_000_000_000_000_000:
+		return time.Unix(0, unix), true
+	case unix >= 1_000_000_000_000_000 || unix <= -1_000_000_000_000_000:
+		return time.UnixMicro(unix), true
+	case unix >= 1_000_000_000_000 || unix <= -1_000_000_000_000:
+		return time.UnixMilli(unix), true
+	default:
+		return time.Unix(unix, 0), true
+	}
 }
 
 func normalizeBanCheckNumber(raw string) (string, error) {

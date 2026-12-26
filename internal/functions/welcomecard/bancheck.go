@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/SafwanGanz/Sonicos/assets"
 	"github.com/fogleman/gg"
@@ -50,6 +51,10 @@ func GenerateBanCheckCardJPEG(number, status string, checkedAt time.Time) ([]byt
 	if err != nil {
 		return nil, nil, 0, 0, err
 	}
+	location, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		return nil, nil, 0, 0, fmt.Errorf("load Asia/Kolkata timezone: %w", err)
+	}
 	banCheckBaseOnce.Do(func() {
 		banCheckBase, banCheckBaseErr = buildBanCheckCardBase()
 	})
@@ -81,9 +86,8 @@ func GenerateBanCheckCardJPEG(number, status string, checkedAt time.Time) ([]byt
 	if checkedAt.IsZero() {
 		checkedAt = time.Now()
 	}
-	checkedAt = checkedAt.Local()
 	drawBanCheckClock(dc, 400*banCheckCardScale+23*banCheckCardScale, 293*banCheckCardScale, 46*banCheckCardScale)
-	drawBanCheckText(dc, fonts, checkedAt.Format("Jan 02, 2006 • 03:04 PM"), 458*banCheckCardScale, 304*banCheckCardScale, 36, 500, color.NRGBA{R: 186, G: 187, B: 198, A: 255}, textMax-58*banCheckCardScale, 22)
+	drawBanCheckText(dc, fonts, formatBanCheckCardTime(checkedAt, location), 458*banCheckCardScale, 304*banCheckCardScale, 36, 500, color.NRGBA{R: 186, G: 187, B: 198, A: 255}, textMax-58*banCheckCardScale, 22)
 	canvas = dc.Image().(*image.RGBA)
 
 	maskDC := gg.NewContext(canvas.Bounds().Dx(), canvas.Bounds().Dy())
@@ -101,6 +105,10 @@ func GenerateBanCheckCardJPEG(number, status string, checkedAt time.Time) ([]byt
 	out := image.NewRGBA(image.Rect(0, 0, banCheckCardWidth, banCheckCardHeight))
 	xdraw.CatmullRom.Scale(out, out.Bounds(), canvas, canvas.Bounds(), xdraw.Src, nil)
 	return encodeJPEGWithThumb(out)
+}
+
+func formatBanCheckCardTime(checkedAt time.Time, location *time.Location) string {
+	return checkedAt.In(location).Format("Jan 02, 2006 • 15:04 MST")
 }
 
 func banCheckStatusKey(status string) string {
