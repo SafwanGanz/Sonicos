@@ -419,18 +419,14 @@ func (m *Manager) SynthesizeTTS(ctx context.Context, req TTSRequest) (TTSResult,
 	if text == "" {
 		return TTSResult{}, errors.New("tts text is required")
 	}
-
 	m.mu.RLock()
 	cfg := m.cfg
 	m.mu.RUnlock()
-
 	voice := strings.TrimSpace(req.Voice)
 	if voice == "" {
 		voice = strings.TrimSpace(cfg.TTSVoice)
 	}
-	// Shuttumani's speech operation is not present in its published foundation
-	// API yet. Keep the local Edge path available, but never route to legacy
-	// Gemini, Groq, or ElevenLabs APIs while waiting for that schema.
+	// Shuttumani speech is not published yet; preserve Sonicos' local Edge path.
 	if req.EdgeFallback == nil {
 		return TTSResult{}, errors.New("Shuttumani speech endpoint is not available yet")
 	}

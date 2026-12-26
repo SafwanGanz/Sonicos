@@ -121,7 +121,7 @@ If you choose Docker's SQLite default instead of PostgreSQL, attach a persistent
 
 ### New commands
 
-Examples use the default prefix. No new API keys are required to start Sonicos.
+Examples use the default prefix. No new API keys are required to start Sonicos; `!bancheck` and `!statsban` need `WHATSBANCHECK_API_KEY`.
 
 | Command | Behavior |
 |---|---|
@@ -132,6 +132,8 @@ Examples use the default prefix. No new API keys are required to start Sonicos.
 | `!catchup 8h` | Members can request a public AI summary for a window up to 24 hours when Shuttumani chat is available. |
 | `!stt`, `!short` and `!tasks` | Voice transcription and summaries require Shuttumani transcription and chat endpoints, which are not published yet. |
 | `!shazam` | Reply to ordinary audio or video up to 24 MiB. FFmpeg extracts up to 12 seconds of audio for AudD. Requires `AUDD_API_TOKEN`. |
+| `!bancheck` | Check the invoking WhatsApp account's ban status. Requires `WHATSBANCHECK_API_KEY`. |
+| `!statsban <number>` | Check a phone number's WhatsApp ban status, including its country code. Requires `WHATSBANCHECK_API_KEY`. |
 
 Catch-up is off by default. Obtain group agreement before enabling it. Each session keeps the latest 200 eligible group texts in memory, with up to 400 bytes per text. It excludes commands, view-once messages and media. The session ends on restart, after 24 hours or when turned off. Summary generation stays unavailable until Shuttumani publishes chat.
 

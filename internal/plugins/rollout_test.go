@@ -17,7 +17,7 @@ func TestNewCommandsRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"doctor", "short", "tasks", "catchup", "auto", "shazam"} {
+	for _, name := range []string{"doctor", "short", "tasks", "catchup", "auto", "shazam", "bancheck", "statsban"} {
 		c, ok := r.Lookup(name)
 		if !ok {
 			t.Fatalf("%s missing", name)
